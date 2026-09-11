@@ -11,7 +11,8 @@
 InboundOrderDetailDialog::InboundOrderDetailDialog(QWidget* parent)
     : QDialog(parent)
 {
-    setObjectName(QStringLiteral("InboundOrderDetailDialog"));
+    this->setObjectName(QStringLiteral("InboundOrderDetailDialog"));
+    this->setAttribute(Qt::WA_DeleteOnClose); // 自动销毁
     // 初始化部件
     mainLayout = new QVBoxLayout(this);
     formLayout = new QFormLayout();

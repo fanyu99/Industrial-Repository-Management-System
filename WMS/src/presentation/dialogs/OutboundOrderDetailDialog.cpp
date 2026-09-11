@@ -11,7 +11,8 @@
 OutboundOrderDetailDialog::OutboundOrderDetailDialog(QWidget* parent)
     : QDialog(parent)
 {
-    setObjectName(QStringLiteral("OutboundOrderDetailDialog"));
+    this->setObjectName(QStringLiteral("OutboundOrderDetailDialog"));
+    this->setAttribute(Qt::WA_DeleteOnClose);
     mainLayout = new QVBoxLayout(this);
     formLayout = new QFormLayout();
     orderNoLabel = new QLabel(this);

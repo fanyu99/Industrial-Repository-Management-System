@@ -28,6 +28,11 @@ qt_add_library(WmsOutboundOrderDetailDialog STATIC
     OutboundOrderDetailDialog.cpp OutboundOrderDetailDialog.h
 )
 
+# InventoryMovementDetailDialog
+qt_add_library(WmsInventoryMovementDetailDialog STATIC
+    InventoryMovementDetailDialog.cpp InventoryMovementDetailDialog.h
+)
+
 # 总库
 qt_add_library(WmsDialogs INTERFACE)
 
@@ -59,6 +64,12 @@ target_link_libraries(
     Qt6::Widgets
 )
 
+target_link_libraries(
+    WmsInventoryMovementDetailDialog PUBLIC
+    WmsDto
+    Qt6::Widgets
+)
+
 target_link_libraries(WmsDialogs
     INTERFACE
     WmsProductEditDialog
@@ -66,6 +77,7 @@ target_link_libraries(WmsDialogs
     WmsInboundOrderDetailDialog
     WmsOutboundEditDialog
     WmsOutboundOrderDetailDialog
+    WmsInventoryMovementDetailDialog
     WmsOptionLoadTracker
 )
 
@@ -85,5 +97,8 @@ target_include_directories(WmsOutboundEditDialog PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 target_include_directories(WmsOutboundOrderDetailDialog PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_include_directories(WmsInventoryMovementDetailDialog PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
 )

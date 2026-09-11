@@ -1042,6 +1042,7 @@ void MySqlOutboundRepository::confirmOrder(
             "WHERE u.id = :operatorId");
         statement4.parameters.insert("operatorId", auditContext.operatorId);
         statement4.parameters.insert("targetId", id);
+        task.statements.append(statement4);
 
         // 提交任务,在回调中校验结果
         pending_.insert(task.requestId, PendingRequest { ownerPtr, [this, id, ownerPtr, lineCount, callback = std::move(callback)](const DatabaseResult& result) {

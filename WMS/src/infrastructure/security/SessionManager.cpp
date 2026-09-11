@@ -3,16 +3,39 @@ SessionManager::SessionManager(QObject* parent)
     : QObject(parent)
 {
 }
+// 设置当前用户
+void SessionManager::setCurrentUser(const AuthenticatedUser& user)
+{
+    const bool wasAuthenticated = isAuthenticated();
+    currentUser_ = user;
+
+    if (wasAuthenticated != isAuthenticated()) {
+        emit sessionChanged();
+    }
+}
+
+void SessionManager::clearCurrentUser()
+{
+    if (!isAuthenticated())
+        return;
+
+    currentUser_.reset();
+    emit sessionChanged();
+    emit sessionEnded();
+}
+
 // 获取当前认证的用户(无/未认证则返回空optional)
 std::optional<AuthenticatedUser> SessionManager::currentUser() const
 {
     return currentUser_;
 }
+
 // 是否认证
 bool SessionManager::isAuthenticated() const noexcept
 {
     return currentUser_.has_value() && currentUser_->isValid();
 }
+
 // 是否有指定权限
 bool SessionManager::hasPermission(Permission permission) const noexcept
 {
@@ -21,23 +44,28 @@ bool SessionManager::hasPermission(Permission permission) const noexcept
     }
     return roleHasPermission(currentUser_.value().role, permission);
 }
+
 // 开启会话
 void SessionManager::startSession(const AuthenticatedUser& user)
 {
     if (!user.isValid())
         return;
+
+    const bool hadUser = isAuthenticated();
     currentUser_ = user;
-    if (isAuthenticated()) {
-        emit sessionChanged();
+
+    if (!hadUser) {
         emit sessionStarted(user);
+        emit sessionChanged();
     }
 }
+
 // 关闭会话
 void SessionManager::endSession()
 {
     if (!isAuthenticated())
-    return;
-    // 如果认证了,才发送会话改变信号
+        return;
+
     currentUser_.reset();
     emit sessionChanged();
     emit sessionEnded();

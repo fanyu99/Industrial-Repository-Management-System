@@ -1,7 +1,6 @@
 #include "AuthServices.h"
 #include "IAuthRepository.h"
 #include "PasswordHasher.h"
-#include <memory>
 
 AuthService::AuthService(
     IAuthRepository& repository,

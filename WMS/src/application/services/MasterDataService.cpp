@@ -5,6 +5,15 @@ MasterDataService::MasterDataService(IMasterDataRepository& repository, SessionM
     , repository_(repository)
     , sessionManager_(sessionManager)
 {
+} // 设置当前用户
+void MasterDataService::setCurrentUser(const AuthenticatedUser& user)
+{
+    sessionManager_.setCurrentUser(user);
+}
+// 清除当前用户
+void MasterDataService::clearCurrentUser()
+{
+    sessionManager_.clearCurrentUser();
 }
 // 获取当前用户
 std::optional<AuthenticatedUser> MasterDataService::currentUser() const

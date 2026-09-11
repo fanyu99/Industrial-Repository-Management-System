@@ -15,6 +15,9 @@
 #include <QString>
 #include <QTableView>
 #include <optional>
+namespace Ui {
+class ProductPage;
+}
 // 设置当前页的状态
 enum class ProductPageState {
     Idle, // 空闲
@@ -27,10 +30,16 @@ enum class ProductPageState {
 class ProductPage : public QWidget {
     Q_OBJECT
 public:
+    ProductPage(QWidget* parent = nullptr);
+    void init(ProductService* productService,
+              MasterDataService* masterDataService,
+              ProductTableModel* tableModel); // 初始化
     ProductPage(ProductService* ps, MasterDataService* masterDataService, ProductTableModel* tableModel, QWidget* parent = nullptr);
-    ~ProductPage() = default;
+    ~ProductPage();
 
     void reloadCurrentPage(); // 重新加载当前页面(在更新数据后调用,刷新页面显示,重新查询 > 乐观刷新)
+    void setCurrentUser(const AuthenticatedUser& user); // 设置当前用户
+    void clearCurrentUser(); // 清除当前用户
     void setPageState(ProductPageState state); // 设置当前页的状态
     // 当前页状态(供测试/外部观察)
     [[nodiscard]] ProductPageState currentPageState() const noexcept { return currentPageState_; }
@@ -43,7 +52,6 @@ public slots:
     void onSetActiveClicked(); // 设置产品状态(启用/禁用)
     void onSearchClicked(); // 搜索产品
     void onClearClicked(); // 清除搜索条件
-    void onClearKeywordClicked(); // 清除关键词
 
     ProductFilter readFilterFromControls() const; // 从控件读取筛选器
     void resetFilterControls(); // 重置筛选器控件
@@ -51,6 +59,7 @@ public slots:
     void setCurrentFilter(const ProductFilter& filter); // 设置当前筛选器
     [[nodiscard]] PageRequest currentPageRequest() const; // 获取当前分页请求参数
 private:
+    Ui::ProductPage* ui{nullptr};
     quint64 listRequestSeq_ { 0 }; // 列表请求序列号(用于判断是否是最新的请求)
     QPushButton* createBtn; // 创建产品按钮
     QPushButton* editBtn; // 编辑产品按钮
@@ -63,14 +72,13 @@ private:
     std::optional<AuthenticatedUser> currentUser_; // 当前会话的用户
     // 搜索栏
     QLineEdit* keywordLineEdit_; // 搜索关键词输入框
-    QPushButton* clearKeywordBtn_; // 清除关键词按钮
     QComboBox* categoryComboBox_; // 分类下拉选择框
     QCheckBox* activeOnlyCheckBox_; // 仅显示激活状态复选框
     QPushButton* searchBtn_; // 搜索按钮
     QPushButton* clearBtn_; // 清除按钮
     ProductFilter currentFilter_; // 筛选条件
     PageRequest currentRequest_; // 当前分页请求参数
-    
+
     ProductPageState currentPageState_ { ProductPageState::Idle }; // 当前页的状态
     bool categoryOptionsLoading_ { false }; // 分类选项是否正在加载
     QTableView* tableView_; // 表格视图

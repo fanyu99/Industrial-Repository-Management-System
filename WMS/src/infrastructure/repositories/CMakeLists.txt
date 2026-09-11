@@ -85,6 +85,20 @@ target_include_directories(WmsMasterDataRepository PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+# 库存repository
+qt_add_library(WmsInventoryRepository STATIC
+    MySqlInventoryRepository.cpp
+    MySqlInventoryRepository.h
+)
+target_link_libraries(WmsInventoryRepository PRIVATE
+    WmsDatabase
+    WmsInventoryServices
+    WmsDto
+)
+target_include_directories(WmsInventoryRepository PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
 # 总repository(聚合)
 qt_add_library(WmsRepositories STATIC)
 target_link_libraries(
@@ -96,6 +110,7 @@ target_link_libraries(
     WmsOutboundRepository
     WmsAuditLogRepository
     WmsMasterDataRepository
+    WmsInventoryRepository
 )
 target_include_directories(WmsRepositories PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}

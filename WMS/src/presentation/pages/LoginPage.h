@@ -1,24 +1,34 @@
 #pragma once
-// TODO: 应用级页面协调器,对几个页面进行调度
+
 #include <QLineEdit>
 #include <QPushButton>
 #include <QString>
-#include <QWidget>
+#include <QDialog>
 #include "AuthServices.h"
 #include "AuthenticatedUser.h"
 #include "LoginConfig.h"
+namespace Ui{
+    class LoginPage;
+}
 enum class LoginPageState {
     Idle,
     Logging,
     Error,
     LoginSucceeded,
 };
-class LoginPage : public QWidget
+class LoginPage : public QDialog
 {
     Q_OBJECT
 public:
-    LoginPage(AuthService* authService, const LoginConfig& loginConfig, QWidget* parent = nullptr);
-    ~LoginPage() = default;
+    LoginPage(QWidget* parent = nullptr);
+    void init(AuthService* authService,
+              const LoginConfig& loginConfig,
+              QString userName = QString()); // 初始化
+    LoginPage(AuthService* authService,
+              const LoginConfig& loginConfig,
+              QWidget* parent = nullptr,
+              QString userName = QString());
+    ~LoginPage();
 
     // 显示信息
     void showInformationMessage(const QString& message);
@@ -28,18 +38,20 @@ public:
     void setPageState(LoginPageState state);
     
     signals:
-    void loginSucceeded(const AuthenticatedUser& user); // 登录成功信号
+        void loginCanceled();                               // 登录取消
+        void loginSucceeded(const AuthenticatedUser& user); // 登录成功信号
+        void loginFailed();                                 // 登录失败,重置密码
     public slots:
-    // 登录
-    void onLoginClicked();
-    void onLoginSuccess(); // 登录成功,销毁
-private:
-    QPushButton* loginBtn{nullptr};          // 登录按钮
-    QLineEdit* userNameEdit{nullptr};        // 用户名输入
-    QPushButton* clearUserNameBtn{nullptr};  // 清除用户名输入
-    QLineEdit* passwordEdit{nullptr};        // 密码输入
-    QPushButton* clearPasswordBtn{nullptr};  // 清除密码输入
-    AuthService* authService_ { nullptr }; // 校验服务,查找用户信息
-    LoginPageState state_ { LoginPageState::Idle }; // 当前页面状态
-    LoginConfig loginConfig_; // 登录配置
+        // 登录
+        void onLoginClicked();
+        void onCancelClicked();
+        void onLoginSuccess(); // 登录成功,清除输入框
+        void onReLogin();      // 重新登录
+        void onLoginFailed();  // 登录失败,清除用户密码
+
+    private:
+        Ui::LoginPage* ui{nullptr};                  // 登陆页面UI
+        AuthService* authService_{nullptr};          // 校验服务,查找用户信息
+        LoginPageState state_{LoginPageState::Idle}; // 当前页面状态
+        LoginConfig loginConfig_;                    // 登录配置
 };

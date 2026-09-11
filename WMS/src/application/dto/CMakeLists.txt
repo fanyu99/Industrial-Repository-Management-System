@@ -9,6 +9,7 @@ qt_add_library(
     OutboundRequests.h
     MasterDataDto.h
     AuditContext.h
+    InventoryDto.h
 )
 target_link_libraries(WmsDto INTERFACE WmsDomain)
 target_include_directories(WmsDto INTERFACE

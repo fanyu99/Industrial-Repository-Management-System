@@ -1,24 +1,33 @@
 # PageNavigator
 qt_add_library(WmsPageNavigator STATIC
     PageNavigator.cpp PageNavigator.h
+    PageNavigator.ui
 )
+
 # LoginPage
 qt_add_library(WmsLoginPage STATIC
     LoginPage.cpp LoginPage.h
+    LoginPage.ui
 )
+
 # ProductPage
 qt_add_library(WmsProductPage STATIC
-    ProductPage.cpp ProductPage.h
+    ProductPage.cpp ProductPage.h ProductPage.ui
 )
 
 # InboundPage
 qt_add_library(WmsInboundPage STATIC
-    InboundPage.cpp InboundPage.h
+    InboundPage.cpp InboundPage.h InboundPage.ui
 )
 
 # OutboundPage
 qt_add_library(WmsOutboundPage STATIC
-    OutboundPage.cpp OutboundPage.h
+    OutboundPage.cpp OutboundPage.h OutboundPage.ui
+)
+
+# InventoryPage
+qt_add_library(WmsInventoryPage STATIC
+    InventoryPage.cpp InventoryPage.h InventoryPage.ui
 )
 
 # 总库
@@ -61,6 +70,15 @@ target_link_libraries(WmsOutboundPage PUBLIC
     WmsDomain
     WmsMasterDataServices
 )
+target_link_libraries(WmsInventoryPage PUBLIC
+    Qt6::Widgets Qt6::Core
+    WmsPageNavigator
+    WmsInventoryServices
+    WmsInventoryTableModel
+    WmsInventoryMovementDetailDialog
+    WmsMasterDataServices
+)
+
 target_link_libraries(WmsPages
     INTERFACE
     WmsPageNavigator
@@ -68,11 +86,14 @@ target_link_libraries(WmsPages
     WmsProductPage
     WmsInboundPage
     WmsOutboundPage
+    WmsInventoryPage
 )
 target_include_directories(WmsPageNavigator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(WmsLoginPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src/infrastructure/config )
+target_include_directories(WmsLoginPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src/infrastructure/config)
 target_include_directories(WmsProductPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(WmsInboundPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 )
 target_include_directories(WmsOutboundPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_include_directories(WmsInventoryPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 )

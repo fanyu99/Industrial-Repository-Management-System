@@ -20,6 +20,10 @@ public:
     using OperateCallback = IProductRepository::OperateCallback; // 操作回调
     using ActiveCallback = IProductRepository::ActiveCallback; // 状态设置回调
     using OptionsCallback = IProductRepository::OptionsCallback; // 产品选项结果回调
+        // 设置当前用户
+        void setCurrentUser(const AuthenticatedUser& user);
+        // 清除当前用户
+        void clearCurrentUser();
         // 获取当前的用户
         std::optional<AuthenticatedUser>
         currentUser() const noexcept;

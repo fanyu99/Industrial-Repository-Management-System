@@ -19,6 +19,10 @@ public:
     void listCategories(QObject* owner, bool activeOnly, const CategoryListCallback callback) const;
     // 列出所有仓库(是否活跃)
     void listWarehouses(QObject* owner, bool activeOnly, const WarehouseListCallback callback) const;
+    // 设置当前用户
+    void setCurrentUser(const AuthenticatedUser& user);
+    // 清除当前用户
+    void clearCurrentUser();
     // 获取当前用户
     std::optional<AuthenticatedUser> currentUser() const;
     // 校验是否有权限

@@ -368,7 +368,15 @@ AuditContext ProductService::buildAuditContext() const noexcept
     }
     return { user->userName, user->id };
 }
-
+void ProductService::setCurrentUser(const AuthenticatedUser& user)
+{
+    sessionManager_.setCurrentUser(user);
+}
+// 清除当前用户
+void ProductService::clearCurrentUser()
+{
+    sessionManager_.clearCurrentUser();
+}
 // 获取当前用户
 std::optional<AuthenticatedUser> ProductService::currentUser() const noexcept
 {

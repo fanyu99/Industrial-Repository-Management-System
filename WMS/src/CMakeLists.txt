@@ -12,6 +12,9 @@ target_link_libraries(WmsApp PRIVATE
     WmsCore
     WmsApplication
     WmsRepositories
-    WmsPresentation
+    WmsMainWindow
     WmsDomain
+    WmsMainWindow
 )
+
+

@@ -1,5 +1,6 @@
 #include "InboundPage.h"
-#include "qnamespace.h"
+#include "InboundOrderDetailDialog.h"
+#include "ui_InboundPage.h"
 #include <QAbstractItemView>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -8,14 +9,23 @@
 #include <QPushButton>
 #include <QTableView>
 #include <QVBoxLayout>
-
-InboundPage::InboundPage(InboundService* inboundService, ProductService* productService, MasterDataService* masterDataService, InboundTableModel* tableModel, QWidget* parent)
+InboundPage::InboundPage(QWidget* parent)
     : QWidget(parent)
-    , inboundService_(inboundService)
-    , productService_(productService)
-    , masterDataService_(masterDataService)
-    , tableModel_(tableModel)
 {
+}
+// 初始化
+void InboundPage::init(InboundService* inboundService,
+    ProductService* productService,
+    MasterDataService* masterDataService,
+    InboundTableModel* tableModel)
+{
+    ui = new Ui::InboundPage;
+    inboundService_ = inboundService;
+    productService_ = productService;
+    masterDataService_ = masterDataService;
+    tableModel_ = tableModel;
+
+    ui->setupUi(this);
     if (!inboundService_ || !masterDataService_ || !productService_ || !tableModel_) {
         showErrorMessage(QStringLiteral("入库订单页初始化失败,相关服务/模型异常"));
         return;
@@ -25,14 +35,9 @@ InboundPage::InboundPage(InboundService* inboundService, ProductService* product
         currentUser_ = inboundService_->currentUser();
     }
     this->setObjectName(QStringLiteral("InboundPage"));
-    // 搜索栏
-    // 搜索框
-    keywordEdit_ = new QLineEdit(this);
-    keywordEdit_->setObjectName(QStringLiteral("InboundPage_keywordEdit"));
-    keywordEdit_->setPlaceholderText(QStringLiteral("请输入订单号、供应商、操作人、仓库或备注"));
+    keywordEdit_ = ui->InboundPage_keywordEdit;
     // 状态选择框
-    statusCombo_ = new QComboBox(this);
-    statusCombo_->setObjectName(QStringLiteral("InboundPage_statusCombo"));
+    statusCombo_ = ui->InboundPage_statusCombo;
     statusCombo_->setPlaceholderText(QStringLiteral("请选择状态"));
     statusCombo_->addItem(QStringLiteral("所有状态"), QVariant());
     statusCombo_->addItem(QStringLiteral("待处理"), static_cast<int>(InboundOrderStatus::Draft));
@@ -40,62 +45,115 @@ InboundPage::InboundPage(InboundService* inboundService, ProductService* product
     statusCombo_->addItem(QStringLiteral("已取消"), static_cast<int>(InboundOrderStatus::Cancelled));
     statusCombo_->setCurrentIndex(0);
     // 仓库选择框
-    warehouseCombo_ = new QComboBox(this);
-    warehouseCombo_->setObjectName(QStringLiteral("InboundPage_warehouseCombo"));
+    warehouseCombo_ = ui->InboundPage_warehouseCombo;
     warehouseCombo_->setPlaceholderText(QStringLiteral("请选择仓库"));
     warehouseCombo_->addItem(QStringLiteral("所有仓库"), QVariant());
     warehouseCombo_->setCurrentIndex(0);
     // 搜索/清除按钮
-    searchBtn = new QPushButton(QStringLiteral("搜索"), this);
-    searchBtn->setObjectName(QStringLiteral("InboundPage_searchBtn"));
-    clearSearchBtn = new QPushButton(QStringLiteral("清除条件"), this);
-    clearSearchBtn->setObjectName(QStringLiteral("InboundPage_clearSearchBtn"));
-    keywordClearBtn = new QPushButton(QStringLiteral("\u2715"), this);
-    keywordClearBtn->setObjectName(QStringLiteral("InboundPage_keywordClearBtn"));
-    keywordClearBtn->setFixedSize(24, 24);
-    keywordClearBtn->setToolTip(QStringLiteral("清除关键词"));
-    keywordClearBtn->setVisible(false);
-    keywordClearBtn->setCursor(Qt::PointingHandCursor);
-    // 搜索栏布局
-    QHBoxLayout* searchLayout = new QHBoxLayout();
-    QWidget* keywordContainer = new QWidget(this);
-    keywordContainer->setObjectName(QStringLiteral("InboundPage_keywordContainer"));
-    QHBoxLayout* keywordLayout = new QHBoxLayout(keywordContainer);
-    keywordLayout->setContentsMargins(0, 0, 0, 0);
-    keywordLayout->setSpacing(2);
-    keywordLayout->addWidget(keywordEdit_);
-    keywordLayout->addWidget(keywordClearBtn);
-    searchLayout->addWidget(keywordContainer);
-    searchLayout->addWidget(statusCombo_);
-    searchLayout->addWidget(warehouseCombo_);
-    searchLayout->addWidget(searchBtn);
-    searchLayout->addWidget(clearSearchBtn);
-    searchLayout->setObjectName(QStringLiteral("InboundPage_searchLayout"));
-    searchLayout->setStretch(0, 4);
-    searchLayout->setStretch(1, 2);
-    searchLayout->setStretch(2, 2);
-    searchLayout->setStretch(3, 1);
-    searchLayout->setStretch(4, 1);
-    // 搜索栏
-    QWidget* searchWidget = new QWidget(this);
-    searchWidget->setLayout(searchLayout);
-    searchWidget->setObjectName(QStringLiteral("InboundPage_searchWidget"));
+    searchBtn = ui->InboundPage_searchBtn;
+    clearSearchBtn = ui->InboundPage_clearSearchBtn;
     // 搜索栏信号槽连接
     connect(searchBtn, &QPushButton::clicked, this, &InboundPage::onSearchClicked);
     connect(keywordEdit_, &QLineEdit::returnPressed, this, &InboundPage::onSearchClicked);
     connect(clearSearchBtn, &QPushButton::clicked, this, &InboundPage::onClearSearchClicked);
-    connect(keywordClearBtn, &QPushButton::clicked, this, &InboundPage::onClearKeywordClicked);
-    connect(keywordEdit_, &QLineEdit::textChanged, this, [this](const QString& text) {
-        keywordClearBtn->setVisible(!text.trimmed().isEmpty());
-    });
 
     // 表格视图
-    emptyLabel_ = new QLabel(QStringLiteral("暂无订单"), this);
-    emptyLabel_->setAlignment(Qt::AlignCenter);
-    emptyLabel_->hide(); // 隐藏,仅页面空状态显示
-    emptyLabel_->setObjectName(QStringLiteral("InboundPage_emptyLabel"));
-    tableView_ = new QTableView(this);
-    tableView_->setObjectName(QStringLiteral("InboundPage_tableView"));
+    emptyLabel_ = ui->InboundPage_emptyLabel;
+    tableView_ = ui->InboundPage_tableView;
+    tableView_->setModel(tableModel_);
+    tableView_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    tableView_->setSelectionMode(QAbstractItemView::SingleSelection);
+    tableView_->horizontalHeader()->setStretchLastSection(true); // 最后一列自适应宽度
+    tableView_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::OrderNoColumn), 200);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::SupplierColumn), 140);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::StatusColumn), 60);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::OperatorNameColumn), 80);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::WarehouseNameColumn),
+        120);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::LineCountColumn), 80);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::TotalQuantityColumn), 80);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::CreateAtColumn), 160);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::UpdateAtColumn), 160);
+    tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::ConfirmAtColumn), 160);
+    selectionModel_ = tableView_->selectionModel();
+    createBtn = ui->InboundPage_createBtn;
+    confirmBtn = ui->InboundPage_confirmBtn;
+    reloadBtn = ui->InboundPage_reloadBtn;
+    detailBtn = ui->InboundPage_detailBtn;
+
+    // 分页导航
+    pageNavigator_ = ui->InboundPage_pageNavigator;
+
+    // 连接信号槽
+    connect(createBtn, &QPushButton::clicked, this, &InboundPage::onCreateClicked);
+    connect(confirmBtn, &QPushButton::clicked, this, &InboundPage::onConfirmClicked);
+    connect(reloadBtn, &QPushButton::clicked, this, &InboundPage::onReloadClicked);
+    connect(detailBtn, &QPushButton::clicked, this, &InboundPage::onDetailClicked);
+    connect(tableView_,
+        &QTableView::doubleClicked,
+        this,
+        &InboundPage::onDetailClicked); // //双击查看详情
+    if (selectionModel_) {
+        connect(selectionModel_, &QItemSelectionModel::selectionChanged, this, [this]() {
+            updateActions();
+        });
+    }
+    // 转页后重新加载页面
+    connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
+        currentRequest_.page = page;
+        reloadCurrentPage();
+    }); // 翻页,重新加载页面
+
+    // 加载数据
+    loadWarehouseSearchOptions();
+    reloadCurrentPage();
+    updateActions();
+}
+
+InboundPage::InboundPage(InboundService* inboundService, ProductService* productService, MasterDataService* masterDataService, InboundTableModel* tableModel, QWidget* parent)
+    : QWidget(parent)
+    , ui(new Ui::InboundPage)
+    , inboundService_(inboundService)
+    , productService_(productService)
+    , masterDataService_(masterDataService)
+    , tableModel_(tableModel)
+{
+    ui->setupUi(this);
+    if (!inboundService_ || !masterDataService_ || !productService_ || !tableModel_) {
+        showErrorMessage(QStringLiteral("入库订单页初始化失败,相关服务/模型异常"));
+        return;
+    }
+    setWindowTitle(QStringLiteral("入库订单页"));
+    if (inboundService_) {
+        currentUser_ = inboundService_->currentUser();
+    }
+    this->setObjectName(QStringLiteral("InboundPage"));
+    keywordEdit_ = ui->InboundPage_keywordEdit;
+    // 状态选择框
+    statusCombo_ = ui->InboundPage_statusCombo;
+    statusCombo_->setPlaceholderText(QStringLiteral("请选择状态"));
+    statusCombo_->addItem(QStringLiteral("所有状态"), QVariant());
+    statusCombo_->addItem(QStringLiteral("待处理"), static_cast<int>(InboundOrderStatus::Draft));
+    statusCombo_->addItem(QStringLiteral("已确认"), static_cast<int>(InboundOrderStatus::Confirmed));
+    statusCombo_->addItem(QStringLiteral("已取消"), static_cast<int>(InboundOrderStatus::Cancelled));
+    statusCombo_->setCurrentIndex(0);
+    // 仓库选择框
+    warehouseCombo_ = ui->InboundPage_warehouseCombo;
+    warehouseCombo_->setPlaceholderText(QStringLiteral("请选择仓库"));
+    warehouseCombo_->addItem(QStringLiteral("所有仓库"), QVariant());
+    warehouseCombo_->setCurrentIndex(0);
+    // 搜索/清除按钮
+    searchBtn = ui->InboundPage_searchBtn;
+    clearSearchBtn = ui->InboundPage_clearSearchBtn;
+    // 搜索栏信号槽连接
+    connect(searchBtn, &QPushButton::clicked, this, &InboundPage::onSearchClicked);
+    connect(keywordEdit_, &QLineEdit::returnPressed, this, &InboundPage::onSearchClicked);
+    connect(clearSearchBtn, &QPushButton::clicked, this, &InboundPage::onClearSearchClicked);
+
+    // 表格视图
+    emptyLabel_ = ui->InboundPage_emptyLabel;
+    tableView_ = ui->InboundPage_tableView;
     tableView_->setModel(tableModel_);
     tableView_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tableView_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -112,32 +170,14 @@ InboundPage::InboundPage(InboundService* inboundService, ProductService* product
     tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::UpdateAtColumn), 160);
     tableView_->setColumnWidth(static_cast<int>(InboundTableModel::Column::ConfirmAtColumn), 160);
     selectionModel_ = tableView_->selectionModel();
-    // 总布局
-    QVBoxLayout* mainLayout = new QVBoxLayout(this);
-    //  按钮布局
-    QHBoxLayout* buttonLayout = new QHBoxLayout();
-    createBtn = new QPushButton(QStringLiteral("创建入库订单"), this);
-    confirmBtn = new QPushButton(QStringLiteral("确认入库订单"), this);
-    reloadBtn = new QPushButton(QStringLiteral("重新加载"), this);
-    detailBtn = new QPushButton(QStringLiteral("查看详情"), this);
-    createBtn->setObjectName(QStringLiteral("InboundPage_createBtn"));
-    confirmBtn->setObjectName(QStringLiteral("InboundPage_confirmBtn"));
-    reloadBtn->setObjectName(QStringLiteral("InboundPage_reloadBtn"));
-    detailBtn->setObjectName(QStringLiteral("InboundPage_detailBtn"));
+    createBtn = ui->InboundPage_createBtn;
+    confirmBtn = ui->InboundPage_confirmBtn;
+    reloadBtn = ui->InboundPage_reloadBtn;
+    detailBtn = ui->InboundPage_detailBtn;
 
     // 分页导航
-    pageNavigator_ = new PageNavigator(this);
-    pageNavigator_->setObjectName(QStringLiteral("InboundPage_pageNavigator"));
+    pageNavigator_ = ui->InboundPage_pageNavigator;
 
-    // 添加布局和组件
-    mainLayout->addWidget(searchWidget);
-    buttonLayout->addWidget(createBtn);
-    buttonLayout->addWidget(confirmBtn);
-    buttonLayout->addWidget(detailBtn);
-    buttonLayout->addWidget(reloadBtn);
-    mainLayout->addLayout(buttonLayout);
-    mainLayout->addWidget(tableView_);
-    mainLayout->addWidget(pageNavigator_);
     // 连接信号槽
     connect(createBtn, &QPushButton::clicked, this, &InboundPage::onCreateClicked);
     connect(confirmBtn, &QPushButton::clicked, this, &InboundPage::onConfirmClicked);
@@ -157,6 +197,11 @@ InboundPage::InboundPage(InboundService* inboundService, ProductService* product
     loadWarehouseSearchOptions();
     reloadCurrentPage();
     updateActions();
+}
+
+InboundPage::~InboundPage()
+{
+    delete ui;
 }
 // 将错误映射为标题
 QString InboundPage::errorToTitle(const AppError& error) const
@@ -185,19 +230,19 @@ QString InboundPage::errorToTitle(const AppError& error) const
 void InboundPage::showOperationError(const AppError& error)
 {
     if (!error.errorMessage.isEmpty())
-        QMessageBox::warning(this, errorToTitle(error), error.errorMessage);
+        QMessageBox::warning(this, QStringLiteral("InboundPage: ") + errorToTitle(error), error.errorMessage);
 }
 // 显示错误消息
 void InboundPage::showErrorMessage(const QString& message)
 {
     if (!message.isEmpty())
-        QMessageBox::warning(this, QStringLiteral("错误"), message);
+        QMessageBox::warning(this, QStringLiteral("InboundPage: 错误"), message);
 }
 // 显示信息消息
 void InboundPage::showInformationMessage(const QString& message)
 {
     if (!message.isEmpty())
-        QMessageBox::information(this, QStringLiteral("信息"), message);
+        QMessageBox::information(this, QStringLiteral("InboundPage: 信息"), message);
 }
 // 设置当前页的状态并显示消息
 void InboundPage::setPageState(InboundPageState state)
@@ -209,6 +254,24 @@ void InboundPage::setPageState(InboundPageState state)
     if (emptyLabel_)
         emptyLabel_->setVisible(currentPageState_ == InboundPageState::Empty);
     updateActions(); // 更新按钮状态
+}
+// 设置当前用户
+void InboundPage::setCurrentUser(const AuthenticatedUser& user)
+{
+    this->inboundService_->setCurrentUser(user);
+    this->productService_->setCurrentUser(user);
+    this->masterDataService_->setCurrentUser(user);
+    currentUser_ = user;
+    updateActions();
+}
+// 清除当前用户
+void InboundPage::clearCurrentUser()
+{
+    this->inboundService_->clearCurrentUser();
+    this->productService_->clearCurrentUser();
+    this->masterDataService_->clearCurrentUser();
+    currentUser_ = std::nullopt;
+    updateActions();
 }
 // 重新加载当前页面(最新请求为准)
 void InboundPage::reloadCurrentPage()
@@ -582,11 +645,6 @@ void InboundPage::onClearSearchClicked()
     reloadCurrentPage();
 }
 
-void InboundPage::onClearKeywordClicked()
-{
-    keywordEdit_->clear();
-    keywordEdit_->setFocus();
-}
 // 加载仓库搜索选项
 void InboundPage::loadWarehouseSearchOptions()
 {

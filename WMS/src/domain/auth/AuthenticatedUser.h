@@ -19,4 +19,17 @@ struct AuthenticatedUser {
         realName = "";
         role = Role::Operator;
     }
+    QString roleToString() const
+    {
+        switch (role) {
+        case Role::Admin:
+            return QStringLiteral("Admin");
+        case Role::Manager:
+            return QStringLiteral("Manager");
+        case Role::Operator:
+            return QStringLiteral("Operator");
+        default:
+            return QStringLiteral("未知");
+        }
+    }
 };

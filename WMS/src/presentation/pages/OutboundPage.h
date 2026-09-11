@@ -11,6 +11,9 @@
 #include <QPushButton>
 #include <QTableView>
 #include <QWidget>
+namespace Ui {
+class OutboundPage;
+}
 enum class OutboundPageState {
     Idle,
     Loading,
@@ -22,8 +25,18 @@ enum class OutboundPageState {
 class OutboundPage : public QWidget {
     Q_OBJECT
 public:
+    OutboundPage(QWidget* parent = nullptr);
+    void init(OutboundService* outboundService,
+              ProductService* productService,
+              MasterDataService* masterDataService,
+              OutboundTableModel* tableModel);
     OutboundPage(OutboundService* outboundService, ProductService* productService, MasterDataService* masterDataService, OutboundTableModel* tableModel, QWidget* parent = nullptr);
-    ~OutboundPage() = default;
+    ~OutboundPage();
+    // 设置当前用户
+    void setCurrentUser(const AuthenticatedUser& user);
+    // 清除当前用户
+    void clearCurrentUser();
+    
     void reloadCurrentPage(); // 重新加载
     void setPageState(OutboundPageState state); // 设置页面状态
     [[nodiscard]] OutboundPageState currentPageState() const noexcept { return currentPageState_; }
@@ -42,17 +55,16 @@ public slots:
     void onReloadClicked(); // 重新加载
     void onSearchClicked(); // 搜索订单
     void onClearSearchClicked(); // 清除所有条件
-    void onClearKeywordClicked(); // 清除搜索关键词
     void onViewDetailClicked(); // 查看详情
 
 private:
+    Ui::OutboundPage* ui{nullptr};
     // 搜索功能
     QLineEdit* keywordEdit_; // 搜索关键词输入框
     QComboBox* statusCombo_; // 订单状态下拉框
     QComboBox* warehouseCombo_; // 仓库下拉框(显示所有仓库,包括停用仓库)
     QPushButton* searchBtn; // 搜索按钮
     QPushButton* clearSearchBtn; // 清除所有条件按钮
-    QPushButton* keywordClearBtn; // 清除搜索关键词按钮(内嵌✕)
 
     quint64 listRequestSeq_ { 0 }; // 列表请求序列号
     quint64 detailRequestSeq_ { 0 }; // 详情请求序列号

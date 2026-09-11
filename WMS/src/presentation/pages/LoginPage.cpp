@@ -2,179 +2,198 @@
 #include <QHBoxLayout>
 #include <QMessageBox>
 #include <QVBoxLayout>
-LoginPage::LoginPage(AuthService* authService, const LoginConfig& loginConfig, QWidget* parent)
-    : authService_ { authService }
-    , loginConfig_ {loginConfig}
-    , QWidget(parent)
+#include "ui_LoginPage.h"
+LoginPage::LoginPage(QWidget* parent)
+    : QDialog(parent)
+{ }
+// 初始化
+void LoginPage::init(AuthService* authService, const LoginConfig& loginConfig, QString userName)
 {
+    ui = new Ui::LoginPage;
+    authService_ = authService;
+    loginConfig_ = loginConfig;
+    // 设置UI
+    ui->setupUi(this);
+    setWindowTitle(QStringLiteral("登录"));
+    ui->LoginPage_userNameEdit->setPlaceholderText(QStringLiteral("请输入用户名/姓名"));
+    if (!userName.isEmpty())
+        ui->LoginPage_userNameEdit->setText(userName);
+    ui->LoginPage_userNameEdit->setMaxLength(loginConfig_.maxUserNameLength);
+    ui->LoginPage_passwordEdit->setPlaceholderText(QStringLiteral("请输入密码"));
+    ui->LoginPage_passwordEdit->setMaxLength(loginConfig_.maxPasswordLength);
+    ui->LoginPage_passwordEdit->setEchoMode(QLineEdit::Password);
+
+    // 信号槽
+    connect(ui->LoginPage_loginBtn, &QPushButton::clicked, this, &LoginPage::onLoginClicked);
+
+    connect(ui->LoginPage_userNameEdit, &QLineEdit::returnPressed, this, &LoginPage::onLoginClicked);
+
+    connect(ui->LoginPage_passwordEdit, &QLineEdit::returnPressed, this, &LoginPage::onLoginClicked);
+
+    connect(ui->LoginPage_loginCancelBtn, &QPushButton::clicked, this, &LoginPage::onCancelClicked);
+
+    // 设置空闲
+    setPageState(LoginPageState::Idle);
+}
+LoginPage::LoginPage(AuthService* authService,
+                     const LoginConfig& loginConfig,
+                     QWidget* parent,
+                     QString userName)
+    : QDialog(parent)
+    , ui(new Ui::LoginPage)
+    , authService_(authService)
+    , loginConfig_(loginConfig)
+{
+    ui->setupUi(this); // 设置ui
 
     setWindowTitle(QStringLiteral("登录"));
-    // 创建布局
-    QVBoxLayout* mainLayout = new QVBoxLayout();
-    // 用户名输入
-    userNameEdit = new QLineEdit(this);
-    userNameEdit->setObjectName(QStringLiteral("LoginPage_userNameEdit"));
-    userNameEdit->setPlaceholderText(QStringLiteral("请输入用户名/姓名"));
-    userNameEdit->setMaxLength(loginConfig_.maxUserNameLength);
-    clearUserNameBtn = new QPushButton(QStringLiteral("\u2715"), this);
-    clearUserNameBtn->setFixedSize(24, 24);
-    clearUserNameBtn->setToolTip(QStringLiteral("清除输入"));
-    clearUserNameBtn->setVisible(false);
-    clearUserNameBtn->setCursor(Qt::PointingHandCursor);
-    QWidget* userNameContainer = new QWidget(this);
-    QHBoxLayout* userNameLayout = new QHBoxLayout();
-    userNameLayout->setContentsMargins(0, 0, 0, 0);
-    userNameLayout->setSpacing(2);
-    userNameLayout->addWidget(userNameEdit);
-    userNameLayout->addWidget(clearUserNameBtn);
-    userNameContainer->setLayout(userNameLayout);
+
+    ui->LoginPage_userNameEdit->setPlaceholderText(
+        QStringLiteral("请输入用户名/姓名"));
+    if (!userName.isEmpty())
+        ui->LoginPage_userNameEdit->setText(userName);
+    ui->LoginPage_userNameEdit->setMaxLength(
+        loginConfig_.maxUserNameLength);
+
+    ui->LoginPage_passwordEdit->setPlaceholderText(
+        QStringLiteral("请输入密码"));
+    ui->LoginPage_passwordEdit->setMaxLength(
+        loginConfig_.maxPasswordLength);
+    ui->LoginPage_passwordEdit->setEchoMode(QLineEdit::Password);
 
 
-    // 密码输入
-    passwordEdit = new QLineEdit(this);
-    passwordEdit->setObjectName(QStringLiteral("LoginPage_passwordEdit"));
-    passwordEdit->setPlaceholderText(QStringLiteral("请输入密码"));
-    passwordEdit->setMaxLength(loginConfig_.maxPasswordLength);
-    passwordEdit->setEchoMode(QLineEdit::Password); // 屏蔽密码
-    clearPasswordBtn = new QPushButton(QStringLiteral("\u2715"), this);
-    clearPasswordBtn->setFixedSize(24, 24);
-    clearPasswordBtn->setToolTip("清除输入");
-    clearPasswordBtn->setVisible(false);
-    clearPasswordBtn->setCursor(Qt::PointingHandCursor);
-    QWidget* passwordContainer = new QWidget(this);
-    QHBoxLayout *passwordLayout = new QHBoxLayout();
-    passwordLayout->setContentsMargins(0, 0, 0, 0);
-    passwordLayout->setSpacing(2);
-    passwordLayout->addWidget(passwordEdit);
-    passwordLayout->addWidget(clearPasswordBtn);
-    passwordContainer->setLayout(passwordLayout);
+    connect(ui->LoginPage_loginBtn,
+            &QPushButton::clicked,
+            this,
+            &LoginPage::onLoginClicked);
 
-    // 登录按钮
-    loginBtn= new QPushButton(QStringLiteral("登录"), this);
-    loginBtn->setObjectName(QStringLiteral("LoginPage_loginBtn"));
-    loginBtn->setDefault(true);
+    connect(ui->LoginPage_userNameEdit,
+            &QLineEdit::returnPressed,
+            this,
+            &LoginPage::onLoginClicked);
 
-    mainLayout->addWidget(userNameContainer);
-    mainLayout->addWidget(passwordContainer);
-    mainLayout->addWidget(loginBtn);
-    mainLayout->setStretch(0, 2);
-    mainLayout->setStretch(1, 2);
-    mainLayout->setStretch(2, 3);
-    // 信号槽
-    connect(loginBtn, &QPushButton::clicked, this, &LoginPage::onLoginClicked);
-    connect(userNameEdit, &QLineEdit::returnPressed, this, &LoginPage::onLoginClicked);
-    connect(passwordEdit, &QLineEdit::returnPressed, this, &LoginPage::onLoginClicked);
-    connect(userNameEdit, &QLineEdit::textChanged, this, [this](const QString& text) {
-        if (clearUserNameBtn)
-            clearUserNameBtn->setVisible(!text.trimmed().isEmpty());
-    });
-    connect(passwordEdit, &QLineEdit::textChanged, this, [this](const QString& text) {
-        if(clearPasswordBtn)
-        clearPasswordBtn->setVisible(!text.trimmed().isEmpty());
-    });
-    connect(clearUserNameBtn, &QPushButton::clicked, this, [this]() {
-        if(userNameEdit){
-userNameEdit->clear();
-        userNameEdit->setFocus();
-    }});
-    connect(clearPasswordBtn, &QPushButton::clicked, this, [this]() {
-        if(passwordEdit){
-            passwordEdit->clear();
-            clearPasswordBtn->setVisible(!passwordEdit->text().isEmpty());
-        }
-    });
-    connect(this, &LoginPage::loginSucceeded, this, &LoginPage::onLoginSuccess);
+    connect(ui->LoginPage_passwordEdit,
+            &QLineEdit::returnPressed,
+            this,
+            &LoginPage::onLoginClicked);
 
-    this->setLayout(mainLayout);
+    connect(ui->LoginPage_loginCancelBtn, &QPushButton::clicked, this, &LoginPage::onCancelClicked);
+
     setPageState(LoginPageState::Idle);
+}
+LoginPage::~LoginPage()
+{
+    delete ui;
 }
 // 登录
 void LoginPage::onLoginClicked()
 {
-    if (!authService_ ||!userNameEdit || !passwordEdit)
+    if (!authService_ ||!ui)
         return;
-    const QString userName = userNameEdit->text().trimmed();
-    const QString password = passwordEdit->text().trimmed();
-    if (userName.isEmpty() || password.isEmpty())
-    {
+    const QString userName = ui->LoginPage_userNameEdit->text().trimmed();
+    const QString password = ui->LoginPage_passwordEdit->text().trimmed();
+    if (userName.isEmpty() || password.isEmpty()) {
         showInformationMessage(QStringLiteral("请输入用户名和密码"));
         setPageState(LoginPageState::Idle);
+        emit loginFailed(); // 失败信号
         return;
     }
-    if (userName.length() < loginConfig_.minUserNameLength || userName.length() > loginConfig_.maxUserNameLength)
-    {
+    if (userName.length() < loginConfig_.minUserNameLength || userName.length() > loginConfig_.maxUserNameLength) {
         showInformationMessage(QStringLiteral("用户名长度必须在%1到%2之间").arg(loginConfig_.minUserNameLength).arg(loginConfig_.maxUserNameLength));
         setPageState(LoginPageState::Idle);
+        emit loginFailed();
         return;
     }
-    if (password.length() < loginConfig_.minPasswordLength || password.length() > loginConfig_.maxPasswordLength)
-    {
+    if (password.length() < loginConfig_.minPasswordLength || password.length() > loginConfig_.maxPasswordLength) {
         showInformationMessage(QStringLiteral("密码长度必须在%1到%2之间").arg(loginConfig_.minPasswordLength).arg(loginConfig_.maxPasswordLength));
         setPageState(LoginPageState::Idle);
+        emit loginFailed();
         return;
     }
     setPageState(LoginPageState::Logging);
     // 获取登录结果
     authService_->login(userName, password, this, [this](const LoginResult& result) {
-        if(!result.success){
-            showInformationMessage(result.error.has_value()?result.error->errorMessage:QStringLiteral("登录失败,未知错误"));
+        if (!result.success) {
+            showInformationMessage(result.error.has_value() ? result.error->errorMessage : QStringLiteral("登录失败,未知错误"));
             setPageState(LoginPageState::Idle);
+            emit loginFailed();
             return;
-            }
+        }
         if (result.error.has_value()) {
             showInformationMessage(result.error->errorMessage);
             setPageState(LoginPageState::Idle);
+            emit loginFailed();
             return;
         }
         if (!result.user.has_value()) {
             showInformationMessage(QStringLiteral("登录失败,用户不存在"));
             setPageState(LoginPageState::Idle);
+            emit loginFailed();
             return;
         }
         const auto& user = result.user.value();
         if (!user.isValid()) {
             showInformationMessage(QStringLiteral("登录失败,用户无效"));
             setPageState(LoginPageState::Idle);
+            emit loginFailed();
             return;
         }
         if (!authService_->currentUser().has_value()) {
             showErrorMessage(QStringLiteral("登录失败,未获取用户信息"));
             setPageState(LoginPageState::Idle);
+            emit loginFailed();
             return;
         }
 
         showInformationMessage(QStringLiteral("登录成功"));
-        
-            emit loginSucceeded(authService_->currentUser().value());
-        
+
+        emit loginSucceeded(authService_->currentUser().value());
+
         setPageState(LoginPageState::LoginSucceeded);
+        accept(); // 关闭对话框，返回 Accepted
     });
-
 }
-
+void LoginPage::onCancelClicked()
+{
+    emit loginCanceled();
+    reject(); // 关闭对话框，返回 Rejected
+}
 // 显示信息
 void LoginPage::showInformationMessage(const QString& message)
 {
     if (!message.isEmpty())
-        QMessageBox::information(this, QStringLiteral("信息"), message);
+        QMessageBox::information(this, QStringLiteral("LoginPage: 信息"), message);
 }
 // 显示错误信息
 void LoginPage::showErrorMessage(const QString& message)
 {
     if (!message.isEmpty())
-        QMessageBox::warning(this, QStringLiteral("错误"), message);
+        QMessageBox::warning(this, QStringLiteral("LoginPage: 错误"), message);
 }
 // 设置页面状态
 void LoginPage::setPageState(LoginPageState state)
 {
     state_ = state;
-    bool canLogin = state == LoginPageState::Idle;
-    loginBtn->setEnabled(canLogin);
-    userNameEdit->setEnabled(canLogin);
-    passwordEdit->setEnabled(canLogin);
+    bool canLogin = state == LoginPageState::Idle || state == LoginPageState::Logging;
+    ui->LoginPage_loginBtn->setEnabled(canLogin);
+    ui->LoginPage_userNameEdit->setEnabled(canLogin);
+    ui->LoginPage_passwordEdit->setEnabled(canLogin);
 }
-// 登录成功,销毁页面并传递认证用户
+// 登录成功,清除密码,保留用户名
 void LoginPage::onLoginSuccess()
 {
-    this->close();
+    ui->LoginPage_userNameEdit->setText(authService_->currentUser()->userName);
+    ui->LoginPage_passwordEdit->clear();
+    this->hide(); // 隐藏
+}
+// 重新登录
+void LoginPage::onReLogin()
+{
+    setPageState(LoginPageState::Idle);
+    this->show();
+}
+// 登录失败,清空密码输入
+void LoginPage::onLoginFailed()
+{
+    ui->LoginPage_passwordEdit->clear();
 }

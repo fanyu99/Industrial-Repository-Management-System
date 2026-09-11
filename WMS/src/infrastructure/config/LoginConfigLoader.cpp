@@ -34,8 +34,24 @@ LoginConfig LoginConfigLoader::load(const QString& filePath, QString& errorMessa
     loginConfig.minUserNameLength = iniHelper.readInt(QStringLiteral("Login/minUserNameLength"));
     loginConfig.maxPasswordLength = iniHelper.readInt(QStringLiteral("Login/maxPasswordLength"));
     loginConfig.minPasswordLength = iniHelper.readInt(QStringLiteral("Login/minPasswordLength"));
-    if (!loginConfig.isValid()) {
-        errorMessage = QStringLiteral("登录配置文件中配置无效");
+    if (loginConfig.minPasswordLength <= 0) {
+        errorMessage = QStringLiteral("登录配置文件中minPasswordLength必须大于0");
+        return LoginConfig();
+    }
+    if (loginConfig.maxPasswordLength <= loginConfig.minPasswordLength) {
+        errorMessage = QStringLiteral("登录配置文件中maxPasswordLength必须大于minPasswordLength");
+        return LoginConfig();
+    }
+    if (loginConfig.minUserNameLength <= 0) {
+        errorMessage = QStringLiteral("登录配置文件中minUserNameLength必须大于0");
+        return LoginConfig();
+    }
+    if (loginConfig.maxUserNameLength <= loginConfig.minUserNameLength) {
+        errorMessage = QStringLiteral("登录配置文件中maxUserNameLength必须大于minUserNameLength");
+        return LoginConfig();
+    }
+    if (loginConfig.maxPasswordLength <= loginConfig.minPasswordLength) {
+        errorMessage = QStringLiteral("登录配置文件中maxPasswordLength必须大于minPasswordLength");
         return LoginConfig();
     }
     return loginConfig;

@@ -37,6 +37,14 @@ qt_add_library(WmsMasterDataServices STATIC
     MasterDataService.h
     IMasterDataRepository.h
 )
+
+# 库存服务
+qt_add_library(WmsInventoryServices STATIC
+IInventoryRepository.h
+InventoryService.cpp
+InventoryService.h
+)
+
 target_link_libraries(WmsAuthServices PUBLIC
     WmsCore
     WmsDomain
@@ -68,6 +76,13 @@ target_link_libraries(
     WmsSecurity
     WmsDto
 )
+target_link_libraries(
+WmsInventoryServices PUBLIC
+WmsCore
+WmsDomain
+WmsSecurity
+WmsDto
+)
 target_include_directories(WmsAuthServices PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/..
@@ -93,6 +108,12 @@ target_include_directories(WmsOutboundServices PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../dto
 )
 target_include_directories(WmsMasterDataServices PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${CMAKE_CURRENT_SOURCE_DIR}/../errors
+    ${CMAKE_CURRENT_SOURCE_DIR}/../dto
+)
+target_include_directories(WmsInventoryServices PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/..
     ${CMAKE_CURRENT_SOURCE_DIR}/../errors

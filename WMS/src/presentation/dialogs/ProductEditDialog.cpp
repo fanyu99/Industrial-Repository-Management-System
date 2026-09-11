@@ -8,6 +8,8 @@ ProductEditDialog::ProductEditDialog(ProductEditMode mode, QWidget* parent)
     : editMode_ { mode }
     , QDialog(parent)
 {
+    this->setObjectName(QStringLiteral("ProductEditDialog"));
+    
     this->setWindowTitle(editMode_ == ProductEditMode::Create ? "创建产品" : "编辑产品");
     // 主布局
     QVBoxLayout* mainLayout = new QVBoxLayout(this);
@@ -16,41 +18,49 @@ ProductEditDialog::ProductEditDialog(ProductEditMode mode, QWidget* parent)
 
     // 1. 产品编码
     codeEdit_ = new QLineEdit(this);
+    codeEdit_->setObjectName(QStringLiteral("ProductEditDialog_codeEdit"));
     codeEdit_->setPlaceholderText(QStringLiteral("请输入产品编码"));
     codeEdit_->setReadOnly(false);
     formLayout->addRow(QStringLiteral("产品编码:"), codeEdit_);
 
     // 2. 产品名称
     nameEdit_ = new QLineEdit(this);
+    nameEdit_->setObjectName(QStringLiteral("ProductEditDialog_nameEdit"));
     nameEdit_->setPlaceholderText(QStringLiteral("请输入产品名称"));
     formLayout->addRow(QStringLiteral("产品名称:"), nameEdit_);
 
     // 3. 产品分类
     categoryNameComboBox_ = new QComboBox(this);
+    categoryNameComboBox_->setObjectName(QStringLiteral("ProductEditDialog_categoryNameComboBox"));
     formLayout->addRow(QStringLiteral("产品分类:"), categoryNameComboBox_);
 
     // 4. 产品单位
     unitNameComboBox_ = new QComboBox(this);
+    unitNameComboBox_->setObjectName(QStringLiteral("ProductEditDialog_unitNameComboBox"));
     formLayout->addRow(QStringLiteral("产品单位:"), unitNameComboBox_);
 
     // 5. 产品规格
     specificationEdit_ = new QTextEdit(this);
+    specificationEdit_->setObjectName(QStringLiteral("ProductEditDialog_specificationEdit"));
     specificationEdit_->setPlaceholderText(QStringLiteral("请输入产品规格"));
     formLayout->addRow(QStringLiteral("产品规格:"), specificationEdit_);
 
     // 6. 安全库存
     safetyStockSpin_ = new QSpinBox(this);
+    safetyStockSpin_->setObjectName(QStringLiteral("ProductEditDialog_safetyStockSpin"));
     formLayout->addRow(QStringLiteral("安全库存:"), safetyStockSpin_);
     safetyStockSpin_->setMinimum(0);
     safetyStockSpin_->setMaximum(MaxSafetyStock);
 
     // 7. 产品状态
     activeCheckBox_ = new QCheckBox(QStringLiteral("启用产品"));
+    activeCheckBox_->setObjectName(QStringLiteral("ProductEditDialog_activeCheckBox"));
     activeCheckBox_->setChecked(true); // 默认启用
     formLayout->addRow(QStringLiteral("产品状态:"), activeCheckBox_);
 
     // 8. 分类/单位仅激活复选框
     masterdataActiveOnlyCheckBox_ = new QCheckBox(QStringLiteral("仅激活的单位/分类"));
+    masterdataActiveOnlyCheckBox_->setObjectName(QStringLiteral("ProductEditDialog_masterdataActiveOnlyCheckBox"));
     masterdataActiveOnlyCheckBox_->setChecked(true); // 默认仅激活的单位/分类
     formLayout->addRow(QStringLiteral("分类/单位仅激活:"), masterdataActiveOnlyCheckBox_);
 
@@ -59,6 +69,7 @@ ProductEditDialog::ProductEditDialog(ProductEditMode mode, QWidget* parent)
     // 8. 确认/取消按钮
     sureButtonBox_ = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    sureButtonBox_->setObjectName(QStringLiteral("ProductEditDialog_sureButtonBox"));
     mainLayout->addWidget(sureButtonBox_);
     // 连接信号槽
     connect(sureButtonBox_, &QDialogButtonBox::accepted, this, &QDialog::accept);

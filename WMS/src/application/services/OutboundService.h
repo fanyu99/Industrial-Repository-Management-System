@@ -23,6 +23,10 @@ public:
     using OperateCallback = IOutboundRepository::OperateCallback;
     using PageCallback = IOutboundRepository::PageCallback;
     using DetailCallback = IOutboundRepository::DetailCallback;
+    // 设置当前用户
+    void setCurrentUser(const AuthenticatedUser& user);
+    // 清除当前用户
+    void clearCurrentUser();
     // 获取当前的用户
     std::optional<AuthenticatedUser> currentUser() const noexcept;
     // 构建审计上下文

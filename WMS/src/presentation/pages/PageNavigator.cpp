@@ -3,35 +3,51 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QSpinBox>
-
+#include "ui_PageNavigator.h"
 PageNavigator::PageNavigator(QWidget* parent)
     : QWidget(parent)
+    , ui(new Ui::PageNavigator)
 {
-    this->goButton_ = new QPushButton(QStringLiteral("转到"));
-    this->prevButton_ = new QPushButton(QStringLiteral("上一页"));
-    this->nextButton_ = new QPushButton(QStringLiteral("下一页"));
-    this->firstButton_ = new QPushButton(QStringLiteral("第一页"));
-    this->lastButton_ = new QPushButton(QStringLiteral("最后一页"));
-    this->pageSpinBox_ = new QSpinBox(this);
+    ui->setupUi(this);
+    this->setObjectName(QStringLiteral("PageNavigator"));
+    this->goButton_ = ui->gotoButton;
+    this->goButton_->setObjectName(QStringLiteral("PageNavigator_goButton"));
+    this->prevButton_ = ui->prevButton;
+    this->prevButton_->setObjectName(QStringLiteral("PageNavigator_prevButton"));
+    this->nextButton_ = ui->nextButton;
+    this->nextButton_->setObjectName(QStringLiteral("PageNavigator_nextButton"));
+    this->firstButton_ = ui->firstButton;
+    this->firstButton_->setObjectName(QStringLiteral("PageNavigator_firstButton"));
+    this->lastButton_ = ui->lastButton;
+    this->lastButton_->setObjectName(QStringLiteral("PageNavigator_lastButton"));
+    this->pageSpinBox_ = ui->pageSpinBox;
+
+    this->pageSpinBox_->setObjectName(QStringLiteral("PageNavigator_pageSpinBox"));
     this->pageSpinBox_->setMinimum(1);
-    this->pageInfoLabel_ = new QLabel(QStringLiteral("第1页/共1页"), this);
-    this->pageInfoLabel_->setAlignment(Qt::AlignCenter);
-    QHBoxLayout* layout = new QHBoxLayout(this);
-    layout->addWidget(firstButton_);
-    layout->addWidget(prevButton_);
-    layout->addWidget(pageInfoLabel_);
-    layout->addWidget(nextButton_);
-    layout->addWidget(lastButton_);
-    layout->addWidget(goButton_);
-    layout->addWidget(pageSpinBox_);
+    this->pageInfoLabel_ = ui->pageInfoLabel;
+    this->pageInfoLabel_->setObjectName(QStringLiteral("PageNavigator_pageInfoLabel"));
 
     // 按钮发送信号
-    connect(prevButton_, &QPushButton::clicked, this, [this]() { emit pageChanged(pageSpinBox_->value() - 1); });
-    connect(nextButton_, &QPushButton::clicked, this, [this]() { emit pageChanged(pageSpinBox_->value() + 1); });
-    connect(goButton_, &QPushButton::clicked, this, [this]() { emit pageChanged(pageSpinBox_->value()); });
-    connect(pageSpinBox_, &QSpinBox::returnPressed, this, [this]() { emit pageChanged(pageSpinBox_->value()); });
-    connect(firstButton_, &QPushButton::clicked, this, [this]() { emit pageChanged(1); });
-    connect(lastButton_, &QPushButton::clicked, this, [this]() { emit pageChanged(pageSpinBox_->maximum()); });
+    connect(prevButton_, &QPushButton::clicked, this, [this]() {
+        emit pageChanged(pageSpinBox_->value() - 1);
+    }); // 上一页
+    connect(nextButton_, &QPushButton::clicked, this, [this]() {
+        emit pageChanged(pageSpinBox_->value() + 1);
+    }); // 下一页
+    connect(goButton_, &QPushButton::clicked, this, [this]() {
+        emit pageChanged(pageSpinBox_->value());
+    }); // 转到
+    connect(pageSpinBox_, &QSpinBox::returnPressed, this, [this]() {
+        emit pageChanged(pageSpinBox_->value());
+    }); // 回车转到
+    connect(firstButton_, &QPushButton::clicked, this, [this]() { emit pageChanged(1); }); // 第一页
+    connect(lastButton_, &QPushButton::clicked, this, [this]() {
+        emit pageChanged(pageSpinBox_->maximum());
+    }); // 最后一页
+}
+PageNavigator::~PageNavigator()
+{
+    delete ui;
 }
 // 对页码进行校验并设置按钮状态(<=0设置1,>totalPages设置totalPages)
 void PageNavigator::checkPage(int& page, int& totalPages)

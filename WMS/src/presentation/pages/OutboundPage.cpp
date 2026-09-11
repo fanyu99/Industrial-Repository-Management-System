@@ -1,6 +1,6 @@
 #include "OutboundPage.h"
 #include "OutboundOrderDetailDialog.h"
-#include "qnamespace.h"
+#include "ui_OutboundPage.h"
 #include <QAbstractItemView>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -11,13 +11,23 @@
 #include <QTableView>
 #include <QVBoxLayout>
 #include <QVariant>
-OutboundPage::OutboundPage(OutboundService* outboundService, ProductService* productService, MasterDataService* masterDataService, OutboundTableModel* tableModel, QWidget* parent)
+
+OutboundPage::OutboundPage(QWidget* parent)
     : QWidget(parent)
-    , outboundService_(outboundService)
-    , productService_(productService)
-    , masterDataService_(masterDataService)
-    , tableModel_(tableModel)
 {
+}
+void OutboundPage::init(OutboundService* outboundService,
+    ProductService* productService,
+    MasterDataService* masterDataService,
+    OutboundTableModel* tableModel)
+{
+    ui = new Ui::OutboundPage;
+    outboundService_ = outboundService;
+    productService_ = productService;
+    masterDataService_ = masterDataService;
+    tableModel_ = tableModel;
+
+    ui->setupUi(this);
     if (!outboundService_ || !masterDataService_ || !productService_ || !tableModel_) {
         showErrorMessage(QStringLiteral("出库订单页初始化失败,相关服务/模型异常"));
         return;
@@ -27,13 +37,101 @@ OutboundPage::OutboundPage(OutboundService* outboundService, ProductService* pro
         currentUser_ = outboundService_->currentUser();
     }
     this->setObjectName(QStringLiteral("OutboundPage"));
-    // 搜索栏
-    keywordEdit_ = new QLineEdit(this);
-    keywordEdit_->setObjectName(QStringLiteral("OutboundPage_keywordEdit"));
-    keywordEdit_->setPlaceholderText(QStringLiteral("请输入订单号、接收人、操作人、仓库或备注"));
+    keywordEdit_ = ui->OutboundPage_keywordEdit;
 
-    statusCombo_ = new QComboBox(this);
-    statusCombo_->setObjectName(QStringLiteral("OutboundPage_statusCombo"));
+    statusCombo_ = ui->OutboundPage_statusCombo;
+    statusCombo_->setPlaceholderText(QStringLiteral("请选择状态"));
+    statusCombo_->addItem(QStringLiteral("所有状态"), QVariant());
+    statusCombo_->addItem(QStringLiteral("待处理"), static_cast<int>(OutboundOrderStatus::Draft));
+    statusCombo_->addItem(QStringLiteral("已确认"),
+        static_cast<int>(OutboundOrderStatus::Confirmed));
+    statusCombo_->addItem(QStringLiteral("已取消"),
+        static_cast<int>(OutboundOrderStatus::Cancelled));
+    statusCombo_->setCurrentIndex(0);
+
+    warehouseCombo_ = ui->OutboundPage_warehouseCombo;
+    warehouseCombo_->setPlaceholderText(QStringLiteral("请选择仓库"));
+    warehouseCombo_->addItem(QStringLiteral("所有仓库"), QVariant());
+    warehouseCombo_->setCurrentIndex(0);
+
+    searchBtn = ui->OutboundPage_searchBtn;
+    clearSearchBtn = ui->OutboundPage_clearSearchBtn;
+
+    connect(searchBtn, &QPushButton::clicked, this, &OutboundPage::onSearchClicked);
+    connect(clearSearchBtn, &QPushButton::clicked, this, &OutboundPage::onClearSearchClicked);
+    connect(keywordEdit_, &QLineEdit::returnPressed, this, &OutboundPage::onSearchClicked);
+
+    // 表格视图
+    emptyLabel_ = ui->OutboundPage_emptyLabel;
+    tableView_ = ui->OutboundPage_tableView;
+    tableView_->setModel(tableModel_);
+    tableView_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    tableView_->setSelectionMode(QAbstractItemView::SingleSelection);
+    tableView_->horizontalHeader()->setStretchLastSection(true); // 最后一列自适应宽度
+    tableView_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::OrderNoColumn), 200);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::RecipientColumn), 140);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::StatusColumn), 60);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::OperatorNameColumn), 80);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::WarehouseNameColumn),
+        120);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::LineCountColumn), 80);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::TotalQuantityColumn),
+        80);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::CreateAtColumn), 160);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::UpdateAtColumn), 160);
+    tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::ConfirmAtColumn), 160);
+    selectionModel_ = tableView_->selectionModel();
+    // 总布局
+    createBtn = ui->OutboundPage_createBtn;
+    confirmBtn = ui->OutboundPage_confirmBtn;
+    viewDetailBtn = ui->OutboundPage_viewDetailBtn;
+    reloadBtn = ui->OutboundPage_reloadBtn;
+    // 分页导航
+    pageNavigator_ = ui->OutboundPage_pageNavigator;
+    // 连接信号槽
+    connect(createBtn, &QPushButton::clicked, this, &OutboundPage::onCreateClicked);
+    connect(confirmBtn, &QPushButton::clicked, this, &OutboundPage::onConfirmClicked);
+    connect(viewDetailBtn, &QPushButton::clicked, this, &OutboundPage::onViewDetailClicked);
+    connect(tableView_, &QTableView::doubleClicked, this, &OutboundPage::onViewDetailClicked);
+    connect(reloadBtn, &QPushButton::clicked, this, &OutboundPage::onReloadClicked);
+    if (selectionModel_) {
+        connect(selectionModel_, &QItemSelectionModel::selectionChanged, this, [this]() {
+            updateActions();
+        });
+    }
+    // 转页后重新加载页面
+    connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
+        currentRequest_.page = page;
+        reloadCurrentPage();
+    }); // 翻页,重新加载页面
+
+    loadWarehouseSearchOptions();
+    reloadCurrentPage();
+    updateActions();
+}
+
+OutboundPage::OutboundPage(OutboundService* outboundService, ProductService* productService, MasterDataService* masterDataService, OutboundTableModel* tableModel, QWidget* parent)
+    : QWidget(parent)
+    , ui(new Ui::OutboundPage)
+    , outboundService_(outboundService)
+    , productService_(productService)
+    , masterDataService_(masterDataService)
+    , tableModel_(tableModel)
+{
+    ui->setupUi(this);
+    if (!outboundService_ || !masterDataService_ || !productService_ || !tableModel_) {
+        showErrorMessage(QStringLiteral("出库订单页初始化失败,相关服务/模型异常"));
+        return;
+    }
+    setWindowTitle(QStringLiteral("出库订单页"));
+    if (outboundService_) {
+        currentUser_ = outboundService_->currentUser();
+    }
+    this->setObjectName(QStringLiteral("OutboundPage"));
+    keywordEdit_ = ui->OutboundPage_keywordEdit;
+
+    statusCombo_ = ui->OutboundPage_statusCombo;
     statusCombo_->setPlaceholderText(QStringLiteral("请选择状态"));
     statusCombo_->addItem(QStringLiteral("所有状态"), QVariant());
     statusCombo_->addItem(QStringLiteral("待处理"), static_cast<int>(OutboundOrderStatus::Draft));
@@ -41,62 +139,21 @@ OutboundPage::OutboundPage(OutboundService* outboundService, ProductService* pro
     statusCombo_->addItem(QStringLiteral("已取消"), static_cast<int>(OutboundOrderStatus::Cancelled));
     statusCombo_->setCurrentIndex(0);
 
-    warehouseCombo_ = new QComboBox(this);
-    warehouseCombo_->setObjectName(QStringLiteral("OutboundPage_warehouseCombo"));
+    warehouseCombo_ = ui->OutboundPage_warehouseCombo;
     warehouseCombo_->setPlaceholderText(QStringLiteral("请选择仓库"));
     warehouseCombo_->addItem(QStringLiteral("所有仓库"), QVariant());
     warehouseCombo_->setCurrentIndex(0);
 
-    searchBtn = new QPushButton(QStringLiteral("搜索"), this);
-    searchBtn->setObjectName(QStringLiteral("OutboundPage_searchBtn"));
-    clearSearchBtn = new QPushButton(QStringLiteral("清除条件"), this);
-    clearSearchBtn->setObjectName(QStringLiteral("OutboundPage_clearSearchBtn"));
-    keywordClearBtn = new QPushButton(QStringLiteral("\u2715"), this);
-    keywordClearBtn->setObjectName(QStringLiteral("OutboundPage_keywordClearBtn"));
-    keywordClearBtn->setFixedSize(24, 24);
-    keywordClearBtn->setToolTip(QStringLiteral("清除关键词"));
-    keywordClearBtn->setVisible(false);
-    keywordClearBtn->setCursor(Qt::PointingHandCursor);
-
-    QHBoxLayout* searchLayout = new QHBoxLayout();
-    QWidget* keywordContainer = new QWidget(this);
-    keywordContainer->setObjectName(QStringLiteral("OutboundPage_keywordContainer"));
-    QHBoxLayout* keywordLayout = new QHBoxLayout(keywordContainer);
-    keywordLayout->setContentsMargins(0, 0, 0, 0);
-    keywordLayout->setSpacing(2);
-    keywordLayout->addWidget(keywordEdit_);
-    keywordLayout->addWidget(keywordClearBtn);
-    searchLayout->addWidget(keywordContainer);
-    searchLayout->addWidget(statusCombo_);
-    searchLayout->addWidget(warehouseCombo_);
-    searchLayout->addWidget(searchBtn);
-    searchLayout->addWidget(clearSearchBtn);
-    searchLayout->setObjectName(QStringLiteral("OutboundPage_searchLayout"));
-    searchLayout->setStretch(0, 4);
-    searchLayout->setStretch(1, 2);
-    searchLayout->setStretch(2, 2);
-    searchLayout->setStretch(3, 1);
-    searchLayout->setStretch(4, 1);
-
-    QWidget* searchWidget = new QWidget(this);
-    searchWidget->setLayout(searchLayout);
-    searchWidget->setObjectName(QStringLiteral("OutboundPage_searchWidget"));
+    searchBtn = ui->OutboundPage_searchBtn;
+    clearSearchBtn = ui->OutboundPage_clearSearchBtn;
 
     connect(searchBtn, &QPushButton::clicked, this, &OutboundPage::onSearchClicked);
     connect(clearSearchBtn, &QPushButton::clicked, this, &OutboundPage::onClearSearchClicked);
-    connect(keywordClearBtn, &QPushButton::clicked, this, &OutboundPage::onClearKeywordClicked);
-    connect(keywordEdit_, &QLineEdit::textChanged, this, [this](const QString& text) {
-        keywordClearBtn->setVisible(!text.trimmed().isEmpty());
-    });
     connect(keywordEdit_, &QLineEdit::returnPressed, this, &OutboundPage::onSearchClicked);
 
     // 表格视图
-    emptyLabel_ = new QLabel(QStringLiteral("暂无出库订单"), this);
-    emptyLabel_->setAlignment(Qt::AlignCenter);
-    emptyLabel_->hide(); // 隐藏,仅页面空状态显示
-    emptyLabel_->setObjectName(QStringLiteral("OutboundPage_emptyLabel"));
-    tableView_ = new QTableView(this);
-    tableView_->setObjectName(QStringLiteral("OutboundPage_tableView"));
+    emptyLabel_ = ui->OutboundPage_emptyLabel;
+    tableView_ = ui->OutboundPage_tableView;
     tableView_->setModel(tableModel_);
     tableView_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tableView_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -114,30 +171,12 @@ OutboundPage::OutboundPage(OutboundService* outboundService, ProductService* pro
     tableView_->setColumnWidth(static_cast<int>(OutboundTableModel::Column::ConfirmAtColumn), 160);
     selectionModel_ = tableView_->selectionModel();
     // 总布局
-    QVBoxLayout* mainLayout = new QVBoxLayout(this);
-    //  按钮布局
-    QHBoxLayout* buttonLayout = new QHBoxLayout();
-    createBtn = new QPushButton(QStringLiteral("创建出库订单"), this);
-    confirmBtn = new QPushButton(QStringLiteral("确认出库订单"), this);
-    viewDetailBtn = new QPushButton(QStringLiteral("查看详情"), this);
-    reloadBtn = new QPushButton(QStringLiteral("重新加载"), this);
-    createBtn->setObjectName(QStringLiteral("OutboundPage_createBtn"));
-    confirmBtn->setObjectName(QStringLiteral("OutboundPage_confirmBtn"));
-    viewDetailBtn->setObjectName(QStringLiteral("OutboundPage_viewDetailBtn"));
-    reloadBtn->setObjectName(QStringLiteral("OutboundPage_reloadBtn"));
+    createBtn = ui->OutboundPage_createBtn;
+    confirmBtn = ui->OutboundPage_confirmBtn;
+    viewDetailBtn = ui->OutboundPage_viewDetailBtn;
+    reloadBtn = ui->OutboundPage_reloadBtn;
     // 分页导航
-    pageNavigator_ = new PageNavigator(this);
-    pageNavigator_->setObjectName(QStringLiteral("OutboundPage_pageNavigator"));
-
-    // 添加布局和组件
-    mainLayout->addWidget(searchWidget);
-    buttonLayout->addWidget(createBtn);
-    buttonLayout->addWidget(confirmBtn);
-    buttonLayout->addWidget(viewDetailBtn);
-    buttonLayout->addWidget(reloadBtn);
-    mainLayout->addLayout(buttonLayout);
-    mainLayout->addWidget(tableView_);
-    mainLayout->addWidget(pageNavigator_);
+    pageNavigator_ = ui->OutboundPage_pageNavigator;
     // 连接信号槽
     connect(createBtn, &QPushButton::clicked, this, &OutboundPage::onCreateClicked);
     connect(confirmBtn, &QPushButton::clicked, this, &OutboundPage::onConfirmClicked);
@@ -157,6 +196,30 @@ OutboundPage::OutboundPage(OutboundService* outboundService, ProductService* pro
     reloadCurrentPage();
     updateActions();
 }
+
+OutboundPage::~OutboundPage()
+{
+    delete ui;
+}
+// 设置当前用户
+void OutboundPage::setCurrentUser(const AuthenticatedUser& user)
+{
+    this->outboundService_->setCurrentUser(user);
+    this->masterDataService_->setCurrentUser(user);
+    this->productService_->setCurrentUser(user);
+    currentUser_ = user;
+    updateActions();
+}
+// 清除当前用户
+void OutboundPage::clearCurrentUser()
+{
+    this->outboundService_->clearCurrentUser();
+    this->masterDataService_->clearCurrentUser();
+    this->productService_->clearCurrentUser();
+    currentUser_ = std::nullopt;
+    updateActions();
+}
+
 // 将错误映射为标题
 QString OutboundPage::errorToTitle(const AppError& error) const
 {
@@ -184,19 +247,19 @@ QString OutboundPage::errorToTitle(const AppError& error) const
 void OutboundPage::showOperationError(const AppError& error)
 {
     if (!error.errorMessage.isEmpty())
-        QMessageBox::warning(this, errorToTitle(error), error.errorMessage);
+        QMessageBox::warning(this, QStringLiteral("OutboundPage: ") + errorToTitle(error), error.errorMessage);
 }
 // 显示错误消息
 void OutboundPage::showErrorMessage(const QString& message)
 {
     if (!message.isEmpty())
-        QMessageBox::warning(this, QStringLiteral("错误"), message);
+        QMessageBox::warning(this, QStringLiteral("OutboundPage: 错误"), message);
 }
 // 显示信息消息
 void OutboundPage::showInformationMessage(const QString& message)
 {
     if (!message.isEmpty())
-        QMessageBox::information(this, QStringLiteral("信息"), message);
+        QMessageBox::information(this, QStringLiteral("OutboundPage: 信息"), message);
 }
 // 设置当前页的状态并显示消息
 void OutboundPage::setPageState(OutboundPageState state)
@@ -526,12 +589,6 @@ void OutboundPage::onClearSearchClicked()
     currentFilter_ = {};
     currentRequest_.page = 1;
     reloadCurrentPage();
-}
-
-void OutboundPage::onClearKeywordClicked()
-{
-    keywordEdit_->clear();
-    keywordEdit_->setFocus();
 }
 
 void OutboundPage::loadWarehouseSearchOptions()

@@ -1,0 +1,202 @@
+#include "InventoryService.h"
+#include <QPointer>
+#include <optional>
+#include <utility>
+
+InventoryService::InventoryService(
+    IInventoryRepository& repository,
+    SessionManager& sessionManager,
+    QObject* parent)
+    : repository_(repository)
+    , sessionManager_(sessionManager)
+    , QObject(parent)
+{
+}
+
+// 设置当前用户
+void InventoryService::setCurrentUser(const AuthenticatedUser& user)
+{
+    sessionManager_.setCurrentUser(user);
+}
+
+// 清除当前用户
+void InventoryService::clearCurrentUser()
+{
+    sessionManager_.clearCurrentUser();
+}
+
+// 获取当前的用户
+std::optional<AuthenticatedUser> InventoryService::currentUser() const noexcept
+{
+    return sessionManager_.currentUser();
+}
+
+// 校验权限
+bool InventoryService::hasPermission(Permission permission) const noexcept
+{
+    return sessionManager_.hasPermission(permission);
+}
+
+// 校验是否有指定权限
+std::optional<AppError> InventoryService::authorize(Permission permission) const noexcept
+{
+    if (!sessionManager_.isAuthenticated()) {
+        return AppError {
+            AppErrorCategory::Auth,
+            AppErrorCode::NotAuthenticated,
+            QStringLiteral("用户未登录")
+        };
+    }
+    if (!hasPermission(permission)) {
+        return AppError::permissionDenied();
+    }
+    return std::nullopt;
+}
+
+// 校验分页请求是否合法
+std::optional<AppError> InventoryService::validatePageRequest(const PageRequest& request) const noexcept
+{
+    if (request.page <= 0 || request.pageSize <= 0) {
+        return AppError {
+            AppErrorCategory::Validation,
+            AppErrorCode::InvalidInput,
+            QStringLiteral("页数/每页大小不合法")
+        };
+    }
+    return std::nullopt;
+}
+
+// 校验库存余额过滤器
+std::optional<AppError> InventoryService::validateBalanceFilter(const InventoryBalanceFilter& filter) const noexcept
+{
+    if (filter.warehouseId.has_value() && filter.warehouseId.value() == 0) {
+        return AppError {
+            AppErrorCategory::Validation,
+            AppErrorCode::InvalidInput,
+            QStringLiteral("仓库ID无效")
+        };
+    }
+    return std::nullopt;
+}
+
+// 校验库存流水查询
+std::optional<AppError> InventoryService::validateMovementQuery(const InventoryMovementQuery& query) const noexcept
+{
+    if (query.productId == 0) {
+        return AppError {
+            AppErrorCategory::Validation,
+            AppErrorCode::InvalidInput,
+            QStringLiteral("产品ID无效")
+        };
+    }
+    if (query.warehouseId == 0) {
+        return AppError {
+            AppErrorCategory::Validation,
+            AppErrorCode::InvalidInput,
+            QStringLiteral("仓库ID无效")
+        };
+    }
+    return std::nullopt;
+}
+
+// 列出库存余额
+void InventoryService::listBalances(
+    const InventoryBalanceFilter& filter,
+    const PageRequest& request,
+    QObject* owner,
+    BalancePageCallback callback)
+{
+    // 校验参数
+    QPointer<QObject> ownerPtr(owner);
+    if (ownerPtr.isNull() || !callback) {
+        return;
+    }
+
+    // 校验分页请求
+    if (auto error2 = validatePageRequest(request); error2.has_value()) {
+        callback(BalancePageResult {
+            false,
+            PageResult<InventoryBalanceListItemDto> {},
+            error2 });
+        return;
+    }
+
+    // 校验过滤器
+    if (auto error3 = validateBalanceFilter(filter); error3.has_value()) {
+        callback(BalancePageResult {
+            false,
+            PageResult<InventoryBalanceListItemDto> {},
+            error3 });
+        return;
+    }
+
+    // 查询并回调
+    repository_.listBalances(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const BalancePageResult& result) {
+        if (ownerPtr.isNull() || !callback)
+            return;
+        if (!result.success) {
+            callback(BalancePageResult {
+                false,
+                PageResult<InventoryBalanceListItemDto> {},
+                result.error.has_value() ? result.error : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存余额时出现未知错误") } });
+            return;
+        }
+        if (result.error.has_value()) {
+            callback(BalancePageResult { false, PageResult<InventoryBalanceListItemDto> {}, result.error });
+            return;
+        }
+        // 查询成功
+        callback(result);
+    });
+}
+
+// 列出库存流水
+void InventoryService::listMovements(
+    const InventoryMovementQuery& query,
+    const PageRequest& request,
+    QObject* owner,
+    MovementPageCallback callback)
+{
+    // 校验参数
+    QPointer<QObject> ownerPtr(owner);
+    if (ownerPtr.isNull() || !callback) {
+        return;
+    }
+
+    // 校验分页请求
+    if (auto error1 = validatePageRequest(request); error1.has_value()) {
+        callback(MovementPageResult {
+            false,
+            PageResult<InventoryMovementListItemDto> {},
+            error1 });
+        return;
+    }
+
+    // 校验流水查询
+    if (auto error2 = validateMovementQuery(query); error2.has_value()) {
+        callback(MovementPageResult {
+            false,
+            PageResult<InventoryMovementListItemDto> {},
+            error2 });
+        return;
+    }
+
+    // 查询并回调
+    repository_.listMovements(query, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const MovementPageResult& result) {
+        if (ownerPtr.isNull() || !callback)
+            return;
+        if (!result.success) {
+            callback(MovementPageResult {
+                false,
+                PageResult<InventoryMovementListItemDto> {},
+                result.error.has_value() ? result.error : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存流水时出现未知错误") } });
+            return;
+        }
+        if (result.error.has_value()) {
+            callback(MovementPageResult { false, PageResult<InventoryMovementListItemDto> {}, result.error });
+            return;
+        }
+        // 查询成功
+        callback(result);
+    });
+}

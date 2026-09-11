@@ -18,7 +18,16 @@ AuditContext InboundService::buildAuditContext() const noexcept
     }
     return { user->userName, user->id };
 }
-
+// 设置当前用户
+void InboundService::setCurrentUser(const AuthenticatedUser& user)
+{
+    sessionManager_.setCurrentUser(user);
+}
+// 清除当前用户
+void InboundService::clearCurrentUser()
+{
+    sessionManager_.clearCurrentUser();
+}
 // 获取当前的用户
 std::optional<AuthenticatedUser> InboundService::currentUser() const noexcept
 {

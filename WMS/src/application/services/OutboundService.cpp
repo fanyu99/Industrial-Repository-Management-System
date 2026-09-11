@@ -611,3 +611,13 @@ void OutboundService::getOrderDetail(
         callback(result);
     });
 }
+// 设置当前用户
+void OutboundService::setCurrentUser(const AuthenticatedUser& user)
+{
+    sessionManager_.setCurrentUser(user);
+}
+// 清除当前用户
+void OutboundService::clearCurrentUser()
+{
+    sessionManager_.clearCurrentUser();
+}

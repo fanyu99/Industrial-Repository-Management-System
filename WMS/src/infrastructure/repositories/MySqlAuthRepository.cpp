@@ -112,7 +112,7 @@ void MySqlAuthRepository::findCredentialByUserName(const QString& userName,
     DatabaseStatement statement;
     statement.type = StatementType::Query;
     statement.sql = QStringLiteral(
-        R"(SELECT id AS userId, username AS userName, real_name AS realName, role, is_active AS active, hash_name AS hashName, algorithm_version AS algorithmVersion, iterations, salt, hash FROM users WHERE username = :userName OR real_name = :userName LIMIT 1)");
+        R"(SELECT id AS userId, username AS userName, real_name AS realName, role, is_active AS active, 'pbkdf2_hmac_sha256' AS hashName, 1 AS algorithmVersion, password_iterations AS iterations, password_salt AS salt, password_hash AS hash FROM users WHERE username = :userName OR real_name = :userName LIMIT 1)");
     statement.parameters.insert("userName", userName);
     // 创建任务
     DatabaseTask task;

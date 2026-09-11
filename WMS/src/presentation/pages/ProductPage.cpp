@@ -1,4 +1,5 @@
 #include "ProductPage.h"
+#include "ui_ProductPage.h"
 #include <QAbstractItemModel>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -8,24 +9,92 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include <memory>
-ProductPage::ProductPage(ProductService* ps, MasterDataService* masterDataService, ProductTableModel* tableModel, QWidget* parent)
-    : QWidget(parent)
-    , productService_ { ps }
-    , masterDataService_ { masterDataService }
-    , tableModel_ { tableModel }
+ProductPage::ProductPage(QWidget* parent) { }
+void ProductPage::init(ProductService* productService,
+                       MasterDataService* masterDataService,
+                       ProductTableModel* tableModel)
 {
+    ui = new Ui::ProductPage;
+    productService_ = productService;
+    masterDataService_ = masterDataService;
+    tableModel_ = tableModel;
+
+    ui->setupUi(this);
     setWindowTitle(QStringLiteral("产品页"));
     if (productService_) {
         currentUser_ = productService_->currentUser();
     }
     this->setObjectName(QStringLiteral("ProductPage"));
-    // 创建表格视图
-    emptyLabel_ = new QLabel(QStringLiteral("暂无产品"), this);
-    emptyLabel_->setAlignment(Qt::AlignCenter);
-    emptyLabel_->hide(); // 隐藏,仅页面空状态显示
-    emptyLabel_->setObjectName(QStringLiteral("ProductPage_emptyLabel"));
-    tableView_ = new QTableView(this);
-    tableView_->setObjectName(QStringLiteral("ProductPage_tableView"));
+    emptyLabel_ = ui->ProductPage_emptyLabel;
+    tableView_ = ui->ProductPage_tableView;
+    tableView_->setModel(tableModel_);
+    tableView_->setSelectionBehavior(QAbstractItemView::SelectRows);  // 整行选
+    tableView_->setSelectionMode(QAbstractItemView::SingleSelection); // 单选
+    tableView_->horizontalHeader()->setStretchLastSection(true);
+    tableView_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    tableView_->setColumnWidth(static_cast<int>(ProductTableModel::Column::CodeColumn), 100);
+    tableView_->setColumnWidth(static_cast<int>(ProductTableModel::Column::NameColumn), 120);
+    tableView_->setColumnWidth(static_cast<int>(ProductTableModel::Column::CategoryColumn), 80);
+    tableView_->setColumnWidth(static_cast<int>(ProductTableModel::Column::UnitColumn), 60);
+    tableView_->setColumnWidth(static_cast<int>(ProductTableModel::Column::SpecificationColumn),
+                               150);
+    tableView_->setColumnWidth(static_cast<int>(ProductTableModel::Column::SafetyStockColumn), 80);
+    tableView_->setColumnWidth(static_cast<int>(ProductTableModel::Column::ActiveColumn), 60);
+    selectionModel_ = tableView_->selectionModel();
+    keywordLineEdit_ = ui->ProductPage_keywordLineEdit;
+    categoryComboBox_ = ui->ProductPage_categoryComboBox;
+    categoryComboBox_->addItem(QStringLiteral("全部"));
+    categoryComboBox_->setPlaceholderText(QStringLiteral("请选择分类"));
+    categoryComboBox_->setCurrentIndex(0);
+    searchBtn_ = ui->ProductPage_searchBtn;
+    clearBtn_ = ui->ProductPage_clearBtn;
+    activeOnlyCheckBox_ = ui->ProductPage_activeOnlyCheckBox;
+    connect(searchBtn_, &QPushButton::clicked, this, &ProductPage::onSearchClicked);
+    connect(keywordLineEdit_, &QLineEdit::returnPressed, this, &ProductPage::onSearchClicked);
+    connect(clearBtn_, &QPushButton::clicked, this, &ProductPage::onClearClicked);
+
+    createBtn = ui->ProductPage_createBtn;
+    editBtn = ui->ProductPage_editBtn;
+    setActiveBtn = ui->ProductPage_setActiveBtn;
+    reloadBtn = ui->ProductPage_reloadBtn;
+    pageNavigator_ = ui->ProductPage_pageNavigator;
+    // 连接信号槽
+    connect(createBtn, &QPushButton::clicked, this, &ProductPage::onCreateClicked);
+    connect(editBtn, &QPushButton::clicked, this, &ProductPage::onEditClicked);
+    connect(setActiveBtn, &QPushButton::clicked, this, &ProductPage::onSetActiveClicked);
+    connect(reloadBtn, &QPushButton::clicked, this, &ProductPage::reloadCurrentPage);
+    if (selectionModel_)
+        connect(selectionModel_, &QItemSelectionModel::selectionChanged, this, [this]() {
+            updateActions();
+        }); // 根据选中修改按钮状态
+    // 转页后重新加载页面
+    connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
+        currentRequest_.page = page;
+        reloadCurrentPage();
+    });
+
+    // 加载分类搜索选项
+    loadCategorySearchOptions();
+
+    reloadCurrentPage();
+    updateActions();
+}
+
+ProductPage::ProductPage(ProductService* ps, MasterDataService* masterDataService, ProductTableModel* tableModel, QWidget* parent)
+    : QWidget(parent)
+    , ui(new Ui::ProductPage)
+    , productService_ { ps }
+    , masterDataService_ { masterDataService }
+    , tableModel_ { tableModel }
+{
+    ui->setupUi(this);
+    setWindowTitle(QStringLiteral("产品页"));
+    if (productService_) {
+        currentUser_ = productService_->currentUser();
+    }
+    this->setObjectName(QStringLiteral("ProductPage"));
+    emptyLabel_ = ui->ProductPage_emptyLabel;
+    tableView_ = ui->ProductPage_tableView;
     tableView_->setModel(tableModel_);
     tableView_->setSelectionBehavior(QAbstractItemView::SelectRows); // 整行选
     tableView_->setSelectionMode(QAbstractItemView::SingleSelection); // 单选
@@ -39,92 +108,23 @@ ProductPage::ProductPage(ProductService* ps, MasterDataService* masterDataServic
     tableView_->setColumnWidth(static_cast<int>(ProductTableModel::Column::SafetyStockColumn), 80);
     tableView_->setColumnWidth(static_cast<int>(ProductTableModel::Column::ActiveColumn), 60);
     selectionModel_ = tableView_->selectionModel();
-    // 搜索栏
-    keywordLineEdit_ = new QLineEdit(this);
-    keywordLineEdit_->setPlaceholderText(QStringLiteral("请输入产品名称/编码/规格描述"));
-    keywordLineEdit_->setObjectName(QStringLiteral("ProductPage_keywordLineEdit"));
-    clearKeywordBtn_ = new QPushButton(QStringLiteral("\u2715"), this);
-    clearKeywordBtn_->setObjectName(QStringLiteral("ProductPage_clearKeywordBtn"));
-    clearKeywordBtn_->setFixedSize(24, 24);
-    clearKeywordBtn_->setToolTip(QStringLiteral("清除关键词"));
-    clearKeywordBtn_->setVisible(false);
-    clearKeywordBtn_->setCursor(Qt::PointingHandCursor);
-    categoryComboBox_ = new QComboBox(this);
-    categoryComboBox_->setObjectName(QStringLiteral("ProductPage_categoryComboBox"));
+    keywordLineEdit_ = ui->ProductPage_keywordLineEdit;
+    categoryComboBox_ = ui->ProductPage_categoryComboBox;
     categoryComboBox_->addItem(QStringLiteral("全部"));
     categoryComboBox_->setPlaceholderText(QStringLiteral("请选择分类"));
     categoryComboBox_->setCurrentIndex(0);
-    searchBtn_ = new QPushButton(QStringLiteral("搜索"), this);
-    searchBtn_->setObjectName(QStringLiteral("ProductPage_searchBtn"));
-    clearBtn_ = new QPushButton(QStringLiteral("清除条件"), this);
-    clearBtn_->setObjectName(QStringLiteral("ProductPage_clearBtn"));
-    activeOnlyCheckBox_ = new QCheckBox(QStringLiteral("仅显示启用"), this);
-    activeOnlyCheckBox_->setObjectName(QStringLiteral("ProductPage_activeOnlyCheckBox"));
-    activeOnlyCheckBox_->setToolTip(QStringLiteral("仅显示已启用的产品"));
-    activeOnlyCheckBox_->setChecked(false); // 默认不勾选（显示所有产品）
-    // 连接信号
+    searchBtn_ = ui->ProductPage_searchBtn;
+    clearBtn_ = ui->ProductPage_clearBtn;
+    activeOnlyCheckBox_ = ui->ProductPage_activeOnlyCheckBox;
     connect(searchBtn_, &QPushButton::clicked, this, &ProductPage::onSearchClicked);
     connect(keywordLineEdit_, &QLineEdit::returnPressed, this, &ProductPage::onSearchClicked);
     connect(clearBtn_, &QPushButton::clicked, this, &ProductPage::onClearClicked);
-    connect(clearKeywordBtn_, &QPushButton::clicked, this, &ProductPage::onClearKeywordClicked);
-    connect(keywordLineEdit_, &QLineEdit::textChanged, this, [this](const QString& text) {
-        clearKeywordBtn_->setVisible(!text.trimmed().isEmpty());
-    });
 
-    // 搜索栏布局
-    QHBoxLayout* searchLayout = new QHBoxLayout();
-    QWidget* keywordContainer = new QWidget(this);
-    keywordContainer->setObjectName(QStringLiteral("ProductPage_keywordContainer"));
-    QHBoxLayout* keywordLayout = new QHBoxLayout(keywordContainer);
-    keywordLayout->setContentsMargins(0, 0, 0, 0);
-    keywordLayout->setSpacing(2);
-    keywordLayout->addWidget(keywordLineEdit_);
-    keywordLayout->addWidget(clearKeywordBtn_);
-    searchLayout->addWidget(keywordContainer);
-    searchLayout->addWidget(categoryComboBox_);
-    searchLayout->addWidget(activeOnlyCheckBox_);
-    searchLayout->addWidget(searchBtn_);
-    searchLayout->addWidget(clearBtn_);
-    searchLayout->setObjectName(QStringLiteral("ProductPage_searchLayout"));
-    searchLayout->setStretch(0, 4);
-    searchLayout->setStretch(1, 2);
-    searchLayout->setStretch(2, 1);
-    searchLayout->setStretch(3, 1);
-    searchLayout->setStretch(4, 1);
-
-    // 搜索栏
-    QWidget* searchWidget = new QWidget(this);
-    searchWidget->setLayout(searchLayout);
-    searchWidget->setObjectName(QStringLiteral("ProductPage_searchWidget"));
-
-    // 总布局
-    QVBoxLayout* mainLayout = new QVBoxLayout(this);
-
-    // 添加搜索栏到布局
-    mainLayout->addWidget(searchWidget);
-
-    // 按钮布局
-    QHBoxLayout* buttonLayout = new QHBoxLayout();
-    createBtn = new QPushButton(QStringLiteral("创建产品"), this);
-    editBtn = new QPushButton(QStringLiteral("编辑产品"), this);
-    setActiveBtn = new QPushButton(QStringLiteral("设置产品状态(启用/禁用)"), this);
-    reloadBtn = new QPushButton(QStringLiteral("重新加载"), this);
-    createBtn->setObjectName(QStringLiteral("ProductPage_createBtn"));
-    editBtn->setObjectName(QStringLiteral("ProductPage_editBtn"));
-    setActiveBtn->setObjectName(QStringLiteral("ProductPage_setActiveBtn"));
-    reloadBtn->setObjectName(QStringLiteral("ProductPage_reloadBtn"));
-    // 布局添加按钮
-    buttonLayout->addWidget(createBtn);
-    buttonLayout->addWidget(editBtn);
-    buttonLayout->addWidget(setActiveBtn);
-    buttonLayout->addWidget(reloadBtn);
-    mainLayout->addLayout(buttonLayout);
-    // 添加表格视图到布局
-    mainLayout->addWidget(tableView_);
-    // 分页导航
-    pageNavigator_ = new PageNavigator(this);
-    pageNavigator_->setObjectName(QStringLiteral("ProductPage_pageNavigator"));
-    mainLayout->addWidget(pageNavigator_);
+    createBtn = ui->ProductPage_createBtn;
+    editBtn = ui->ProductPage_editBtn;
+    setActiveBtn = ui->ProductPage_setActiveBtn;
+    reloadBtn = ui->ProductPage_reloadBtn;
+    pageNavigator_ = ui->ProductPage_pageNavigator;
     // 连接信号槽
     connect(createBtn, &QPushButton::clicked, this, &ProductPage::onCreateClicked);
     connect(editBtn, &QPushButton::clicked, this, &ProductPage::onEditClicked);
@@ -144,6 +144,28 @@ ProductPage::ProductPage(ProductService* ps, MasterDataService* masterDataServic
     reloadCurrentPage();
     updateActions();
 }
+
+ProductPage::~ProductPage()
+{
+    delete ui;
+}
+// 设置当前用户
+void ProductPage::setCurrentUser(const AuthenticatedUser& user)
+{
+    this->productService_->setCurrentUser(user);
+    this->masterDataService_->setCurrentUser(user);
+    currentUser_ = user;
+    updateActions();
+}
+// 清除当前用户
+void ProductPage::clearCurrentUser()
+{
+    this->productService_->clearCurrentUser();
+    this->masterDataService_->clearCurrentUser();
+    currentUser_ = std::nullopt;
+    updateActions();
+}
+
 // 设置筛选器
 void ProductPage::setCurrentFilter(const ProductFilter& filter)
 {
@@ -182,19 +204,19 @@ QString ProductPage::errorToTitle(const AppError& error) const
 void ProductPage::showOperationError(const AppError& error)
 {
     if (!error.errorMessage.isEmpty())
-        QMessageBox::warning(this, errorToTitle(error), error.errorMessage);
+        QMessageBox::warning(this, QStringLiteral("ProductPage: ") + errorToTitle(error), error.errorMessage);
 }
 // 显示错误消息
 void ProductPage::showErrorMessage(const QString& message)
 {
     if (!message.isEmpty())
-        QMessageBox::warning(this, QStringLiteral("错误"), message);
+        QMessageBox::warning(this, QStringLiteral("ProductPage: 错误"), message);
 }
 // 显示信息消息
 void ProductPage::showInformationMessage(const QString& message)
 {
     if (!message.isEmpty())
-        QMessageBox::information(this, QStringLiteral("信息"), message);
+        QMessageBox::information(this, QStringLiteral("ProductPage: 信息"), message);
 }
 // 设置当前页的状态,并显示消息
 void ProductPage::setPageState(ProductPageState state)
@@ -551,11 +573,16 @@ void ProductPage::updateActions()
     bool canEdit = productService_ && productService_->hasPermission(Permission::EditProducts);
     bool canDisable = productService_ && productService_->hasPermission(Permission::DisableProducts);
     // 设置按钮的状态
-    if(tableView_)tableView_->setEnabled(!loading && !isError);
-    if(createBtn)createBtn->setEnabled(!loading && canCreate);
-    if(reloadBtn)reloadBtn->setEnabled(!loading);
-    if(editBtn)editBtn->setEnabled(!loading && hasSelection && canEdit && currentPageState_ == ProductPageState::Ready);
-    if(setActiveBtn)setActiveBtn->setEnabled(!loading && hasSelection && canDisable && currentPageState_ == ProductPageState::Ready);
+    if (tableView_)
+        tableView_->setEnabled(!loading && !isError);
+    if (createBtn)
+        createBtn->setEnabled(!loading && canCreate);
+    if (reloadBtn)
+        reloadBtn->setEnabled(!loading);
+    if (editBtn)
+        editBtn->setEnabled(!loading && hasSelection && canEdit && currentPageState_ == ProductPageState::Ready);
+    if (setActiveBtn)
+        setActiveBtn->setEnabled(!loading && hasSelection && canDisable && currentPageState_ == ProductPageState::Ready);
 
     // 设置搜索栏控件状态
     if (keywordLineEdit_)
@@ -623,15 +650,6 @@ void ProductPage::onClearClicked()
     currentFilter_ = {};
     currentRequest_.page = 1;
     reloadCurrentPage();
-}
-
-// 清除关键词
-void ProductPage::onClearKeywordClicked()
-{
-    if (keywordLineEdit_) {
-        keywordLineEdit_->clear();
-        keywordLineEdit_->setFocus();
-    }
 }
 
 // 加载分类搜索选项
