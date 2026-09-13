@@ -9,12 +9,15 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include <optional>
+namespace Ui {
+class OutboundOrderDetailDialog;
+}
 class OutboundOrderDetailDialog : public QDialog {
     Q_OBJECT
 public:
     explicit OutboundOrderDetailDialog(QWidget* parent = nullptr);
     explicit OutboundOrderDetailDialog(const OutboundOrderDetailDto& orderDetail_, QWidget* parent = nullptr);
-    ~OutboundOrderDetailDialog() = default;
+    ~OutboundOrderDetailDialog();
     static QString mapStatusToString(OutboundOrderStatus status);
     void setOrderDetail(const OutboundOrderDetailDto& orderDetail);
     void updateUI();
@@ -36,4 +39,5 @@ private:
     QTableWidget* detailLinesTable { nullptr };
     QFormLayout* formLayout { nullptr };
     QVBoxLayout* mainLayout { nullptr };
+    Ui::OutboundOrderDetailDialog* ui{nullptr};
 };

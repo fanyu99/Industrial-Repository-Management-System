@@ -6,6 +6,8 @@
 #include <QStatusBar>
 #include <QToolBar>
 #include "AuthServices.h"
+#include "AuditLogPage.h"
+#include "AuditLogService.h"
 #include "InboundPage.h"
 #include "InventoryPage.h"
 #include "LoginConfig.h"
@@ -20,7 +22,8 @@ enum class PageIndex {
     InboundPageIndex = 0,
     OutboundPageIndex,
     ProductPageIndex,
-    InventoryPageIndex
+    InventoryPageIndex,
+    AuditLogPageIndex
 };
 class Mainwindow : public QMainWindow
 {
@@ -32,6 +35,7 @@ public:
                         InboundService* inboundService_,
                         OutboundService* outboundService_,
                         InventoryService* inventoryService_,
+                        AuditLogService* auditLogService_,
                         const LoginConfig& loginConfig_,
                         QWidget* parent = nullptr);
 
@@ -49,6 +53,7 @@ private slots:
     void switchToOutboundPage(); // 切换到出库
     void switchToProductPage();  // 切换到产品
     void switchToInventoryPage(); // 切换到库存页
+    void switchToAuditLogPage(); // 切换到审计日志页
 private:
     // UI
     Ui::MainWindow* ui{nullptr};
@@ -59,6 +64,7 @@ private:
     OutboundService* outboundService { nullptr };
     MasterDataService* masterDataService { nullptr };
     InventoryService* inventoryService{nullptr};
+    AuditLogService* auditLogService{nullptr};
     // 调度页面
     QStackedWidget* stack{nullptr};
     // 页面
@@ -66,6 +72,7 @@ private:
     OutboundPage* outboundPage{nullptr};
     ProductPage* productPage{nullptr};
     InventoryPage* inventoryPage{nullptr};
+    AuditLogPage* auditLogPage{nullptr};
     // 用户标签
     QLabel* userLabel{nullptr};
     // 工具栏
@@ -77,6 +84,7 @@ private:
     QAction* actProduct{nullptr};
     QAction* actLogout{nullptr};
     QAction* actInventory{nullptr};
+    QAction* actAuditLog{nullptr};
 
     // 登录配置（登出时重新弹出登录框需要）
     LoginConfig loginConfig;

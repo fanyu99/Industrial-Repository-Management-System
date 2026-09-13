@@ -1,6 +1,7 @@
 #pragma once
 #include "AuditContext.h"
 #include "IProductRepository.h"
+#include "PageDto.h"
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>

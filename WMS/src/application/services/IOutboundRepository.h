@@ -2,7 +2,7 @@
 #include "AppError.h"
 #include "AuditContext.h"
 #include "OutboundDto.h"
-#include "ProductDto.h"
+#include "PageDto.h"
 #include <QString>
 #include <functional>
 #include <optional>

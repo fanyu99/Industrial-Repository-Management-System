@@ -3,6 +3,7 @@
 #include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IInboundRepository.h"
+#include "PageDto.h"
 #include <QHash>
 #include <QObject>
 #include <QString>

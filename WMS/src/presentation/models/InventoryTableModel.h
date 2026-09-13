@@ -2,7 +2,7 @@
 // 用于展示库存余额列表
 #pragma once
 #include "InventoryDto.h"
-#include "ProductDto.h"
+#include "PageDto.h"
 #include <QAbstractTableModel>
 #include <QModelIndex>
 #include <QObject>

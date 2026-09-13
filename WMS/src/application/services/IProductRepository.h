@@ -2,6 +2,7 @@
 #pragma once
 #include "AppError.h"
 #include "AuditContext.h"
+#include "PageDto.h"
 #include "ProductDto.h"
 #include "product.h"
 

@@ -2,11 +2,13 @@
 #include <QDebug>
 #include <QFile>
 #include <QPointer>
+#include "AuditLogService.h"
 #include "AuthServices.h"
 #include "ConfigManager.h"
 #include "DatabaseExecutor.h"
 #include "Mainwindow.h"
 #include "MasterDataService.h "
+#include "MySqlAuditLogRepository.h"
 #include "MySqlAuthRepository.h"
 #include "MySqlInboundRepository.h"
 #include "MySqlInventoryRepository.h"
@@ -44,6 +46,7 @@ int main(int argc, char* argv[])
     MySqlAuthRepository authRepository(databaseExecutor);
     MySqlMasterDataRepository masterdataRepository(databaseExecutor);
     MySqlInventoryRepository inventoryRepository(databaseExecutor);
+    MySqlAuditLogRepository auditLogRepository(databaseExecutor);
 
     // SessionManager
     SessionManager sessionManager;
@@ -55,6 +58,7 @@ int main(int argc, char* argv[])
     InboundService inboundService(inboundRepository, sessionManager);
     OutboundService outboundService(outboundRepository, sessionManager);
     InventoryService inventoryService(inventoryRepository, sessionManager);
+    AuditLogService auditLogService(auditLogRepository, sessionManager);
 
     // Mainwindow
     QPointer<Mainwindow> window;
@@ -67,6 +71,7 @@ int main(int argc, char* argv[])
                                 &inboundService,
                                 &outboundService,
                                 &inventoryService,
+                                &auditLogService,
                                 loginConfig);
         window->setAttribute(Qt::WA_DeleteOnClose);
         // 主窗口构造函数内处理登录对话框，登录成功后才显示自己

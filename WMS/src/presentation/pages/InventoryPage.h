@@ -12,6 +12,7 @@
 #include "InventoryService.h"
 #include "InventoryTableModel.h"
 #include "MasterDataService.h"
+#include "PageDto.h"
 #include "PageNavigator.h"
 #include <optional>
 

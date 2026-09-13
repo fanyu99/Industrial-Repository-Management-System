@@ -45,6 +45,13 @@ InventoryService.cpp
 InventoryService.h
 )
 
+# 审计服务
+qt_add_library(WmsAuditLogServices STATIC
+IAuditLogRepository.h
+AuditLogService.h
+AuditLogService.cpp
+
+)
 target_link_libraries(WmsAuthServices PUBLIC
     WmsCore
     WmsDomain
@@ -83,6 +90,13 @@ WmsDomain
 WmsSecurity
 WmsDto
 )
+target_link_libraries(
+WmsAuditLogServices PUBLIC
+WmsCore
+WmsDomain
+WmsSecurity
+WmsDto
+)
 target_include_directories(WmsAuthServices PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/..
@@ -114,6 +128,12 @@ target_include_directories(WmsMasterDataServices PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../dto
 )
 target_include_directories(WmsInventoryServices PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${CMAKE_CURRENT_SOURCE_DIR}/../errors
+    ${CMAKE_CURRENT_SOURCE_DIR}/../dto
+)
+target_include_directories(WmsAuditLogServices PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/..
     ${CMAKE_CURRENT_SOURCE_DIR}/../errors

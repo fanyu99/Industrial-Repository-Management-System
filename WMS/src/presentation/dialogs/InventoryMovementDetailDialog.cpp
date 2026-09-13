@@ -1,4 +1,5 @@
 #include "InventoryMovementDetailDialog.h"
+#include "ui_InventoryMovementDetailDialog.h"
 #include <QAbstractItemView>
 #include <QDateTime>
 #include <QDialogButtonBox>
@@ -11,58 +12,28 @@
 
 InventoryMovementDetailDialog::InventoryMovementDetailDialog(QWidget* parent)
     : QDialog(parent)
+    , ui(new Ui::InventoryMovementDetailDialog)
 {
-    this->setObjectName(QStringLiteral("InventoryMovementDetailDialog"));
+    ui->setupUi(this);
     this->setAttribute(Qt::WA_DeleteOnClose);
 
-    mainLayout = new QVBoxLayout(this);
-    formLayout = new QFormLayout();
+    mainLayout = ui->mainLayout;
+    formLayout = ui->formLayout;
 
     // 产品信息
-    productCodeLabel = new QLabel(this);
-    productCodeLabel->setObjectName(QStringLiteral("InventoryMovementDetailDialog_productCodeLabel"));
-    productNameLabel = new QLabel(this);
-    productNameLabel->setObjectName(QStringLiteral("InventoryMovementDetailDialog_productNameLabel"));
-    formLayout->addRow(QStringLiteral("物品编码"), productCodeLabel);
-    formLayout->addRow(QStringLiteral("物品名称"), productNameLabel);
+    productCodeLabel = ui->InventoryMovementDetailDialog_productCodeLabel;
+    productNameLabel = ui->InventoryMovementDetailDialog_productNameLabel;
 
     // 仓库信息
-    warehouseCodeLabel = new QLabel(this);
-    warehouseCodeLabel->setObjectName(QStringLiteral("InventoryMovementDetailDialog_warehouseCodeLabel"));
-    warehouseNameLabel = new QLabel(this);
-    warehouseNameLabel->setObjectName(QStringLiteral("InventoryMovementDetailDialog_warehouseNameLabel"));
-    formLayout->addRow(QStringLiteral("仓库编码"), warehouseCodeLabel);
-    formLayout->addRow(QStringLiteral("仓库名称"), warehouseNameLabel);
+    warehouseCodeLabel = ui->InventoryMovementDetailDialog_warehouseCodeLabel;
+    warehouseNameLabel = ui->InventoryMovementDetailDialog_warehouseNameLabel;
 
-    // 流水表格: 流水号 | 流水类型 | 变化量 | 来源类型 | 来源单号 | 操作人 | 原因 | 创建时间
-    movementsTable = new QTableWidget(this);
-    movementsTable->setObjectName(QStringLiteral("InventoryMovementDetailDialog_movementsTable"));
-    movementsTable->setColumnCount(8);
-    movementsTable->setHorizontalHeaderLabels({
-        QStringLiteral("流水号"),
-        QStringLiteral("流水类型"),
-        QStringLiteral("变化量"),
-        QStringLiteral("来源类型"),
-        QStringLiteral("来源单号"),
-        QStringLiteral("操作人"),
-        QStringLiteral("原因"),
-        QStringLiteral("创建时间"),
-    });
-    movementsTable->setSelectionMode(QAbstractItemView::NoSelection);
-    movementsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    movementsTable->horizontalHeader()->setStretchLastSection(true);
-    movementsTable->setAlternatingRowColors(true);
-
-    // 关闭按钮
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    buttonBox->setObjectName(QStringLiteral("InventoryMovementDetailDialog_buttonBox"));
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-
-    // 添加到布局
-    mainLayout->addLayout(formLayout);
-    mainLayout->addWidget(movementsTable);
-    mainLayout->addWidget(buttonBox);
-    setLayout(mainLayout);
+    // 流水表格
+    movementsTable = ui->InventoryMovementDetailDialog_movementsTable;
+}
+InventoryMovementDetailDialog::~InventoryMovementDetailDialog()
+{
+    delete ui;
 }
 
 // 使用查询参数和分页数据构造

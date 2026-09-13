@@ -1,6 +1,7 @@
 qt_add_library(
     WmsDto INTERFACE
     ProductDto.h
+    PageDto.h
     LoginDto.h
     ProductRequests.h
     InboundDto.h
@@ -10,6 +11,7 @@ qt_add_library(
     MasterDataDto.h
     AuditContext.h
     InventoryDto.h
+    AuditLogDto.h
 )
 target_link_libraries(WmsDto INTERFACE WmsDomain)
 target_include_directories(WmsDto INTERFACE

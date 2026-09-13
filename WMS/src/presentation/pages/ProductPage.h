@@ -2,6 +2,7 @@
 #pragma once
 #include "AppError.h"
 #include "MasterDataService.h"
+#include "PageDto.h"
 #include "PageNavigator.h"
 #include "ProductEditDialog.h"
 #include "ProductService.h"

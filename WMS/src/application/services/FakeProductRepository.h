@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IProductRepository.h"
+#include "PageDto.h"
 
 #include <QPointer>
 #include <QVector>

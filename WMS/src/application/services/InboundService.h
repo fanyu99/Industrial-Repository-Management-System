@@ -2,6 +2,7 @@
 #include "AuditContext.h"
 #include "IInboundRepository.h"
 #include "InboundRequests.h"
+#include "PageDto.h"
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>

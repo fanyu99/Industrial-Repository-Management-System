@@ -1,4 +1,5 @@
 #include "OutboundOrderDetailDialog.h"
+#include "ui_OutboundOrderDetailDialog.h"
 #include <QAbstractItemView>
 #include <QDateTime>
 #include <QDialogButtonBox>
@@ -10,63 +11,29 @@
 #include <QVBoxLayout>
 OutboundOrderDetailDialog::OutboundOrderDetailDialog(QWidget* parent)
     : QDialog(parent)
+    , ui(new Ui::OutboundOrderDetailDialog)
 {
-    this->setObjectName(QStringLiteral("OutboundOrderDetailDialog"));
+    ui->setupUi(this);
     this->setAttribute(Qt::WA_DeleteOnClose);
-    mainLayout = new QVBoxLayout(this);
-    formLayout = new QFormLayout();
-    orderNoLabel = new QLabel(this);
-    orderNoLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_orderNoLabel"));
-    recipientLabel = new QLabel(this);
-    recipientLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_recipientLabel"));
-    statusLabel = new QLabel(this);
-    statusLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_statusLabel"));
-    operatorLabel = new QLabel(this);
-    operatorLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_operatorLabel"));
-    warehouseLabel = new QLabel(this);
-    warehouseLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_warehouseLabel"));
-    remarkEdit = new QTextEdit(this);
-    remarkEdit->setObjectName(QStringLiteral("OutboundOrderDetailDialog_remarkEdit"));
-    remarkEdit->setReadOnly(true);
-    createdAtLabel = new QLabel(this);
-    createdAtLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_createdAtLabel"));
-    updatedAtLabel = new QLabel(this);
-    updatedAtLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_updatedAtLabel"));
-    confirmedAtLabel = new QLabel(this);
-    confirmedAtLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_confirmedAtLabel"));
-    confirmedAtLabel->setVisible(false);
-    lineCountLabel = new QLabel(this);
-    lineCountLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_lineCountLabel"));
-    totalQuantityLabel = new QLabel(this);
-    totalQuantityLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_totalQuantityLabel"));
-    totalAmountLabel = new QLabel(this);
-    totalAmountLabel->setObjectName(QStringLiteral("OutboundOrderDetailDialog_totalAmountLabel"));
-    formLayout->addRow(QStringLiteral("订单号"), orderNoLabel);
-    formLayout->addRow(QStringLiteral("领用人"), recipientLabel);
-    formLayout->addRow(QStringLiteral("状态"), statusLabel);
-    formLayout->addRow(QStringLiteral("操作人"), operatorLabel);
-    formLayout->addRow(QStringLiteral("仓库"), warehouseLabel);
-    formLayout->addRow(QStringLiteral("备注"), remarkEdit);
-    formLayout->addRow(QStringLiteral("创建时间"), createdAtLabel);
-    formLayout->addRow(QStringLiteral("更新时间"), updatedAtLabel);
-    formLayout->addRow(QStringLiteral("确认时间"), confirmedAtLabel);
-    formLayout->addRow(QStringLiteral("明细数"), lineCountLabel);
-    formLayout->addRow(QStringLiteral("总数量"), totalQuantityLabel);
-    formLayout->addRow(QStringLiteral("总金额"), totalAmountLabel);
-
-    detailLinesTable = new QTableWidget(this);
-    detailLinesTable->setObjectName(QStringLiteral("OutboundOrderDetailDialog_detailLinesTable"));
-    detailLinesTable->setColumnCount(5);
-    detailLinesTable->setHorizontalHeaderLabels({ QStringLiteral("商品编号"), QStringLiteral("商品名称"), QStringLiteral("数量"), QStringLiteral("单价"), QStringLiteral("金额") });
-    detailLinesTable->setSelectionMode(QAbstractItemView::NoSelection);
-    detailLinesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    buttonBox->setObjectName(QStringLiteral("OutboundOrderDetailDialog_buttonBox"));
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    mainLayout->addLayout(formLayout);
-    mainLayout->addWidget(detailLinesTable);
-    mainLayout->addWidget(buttonBox);
-    setLayout(mainLayout);
+    mainLayout = ui->mainLayout;
+    formLayout = ui->formLayout;
+    orderNoLabel = ui->OutboundOrderDetailDialog_orderNoLabel;
+    recipientLabel = ui->OutboundOrderDetailDialog_recipientLabel;
+    statusLabel = ui->OutboundOrderDetailDialog_statusLabel;
+    operatorLabel = ui->OutboundOrderDetailDialog_operatorLabel;
+    warehouseLabel = ui->OutboundOrderDetailDialog_warehouseLabel;
+    remarkEdit = ui->OutboundOrderDetailDialog_remarkEdit;
+    createdAtLabel = ui->OutboundOrderDetailDialog_createdAtLabel;
+    updatedAtLabel = ui->OutboundOrderDetailDialog_updatedAtLabel;
+    confirmedAtLabel = ui->OutboundOrderDetailDialog_confirmedAtLabel;
+    lineCountLabel = ui->OutboundOrderDetailDialog_lineCountLabel;
+    totalQuantityLabel = ui->OutboundOrderDetailDialog_totalQuantityLabel;
+    totalAmountLabel = ui->OutboundOrderDetailDialog_totalAmountLabel;
+    detailLinesTable = ui->OutboundOrderDetailDialog_detailLinesTable;
+}
+OutboundOrderDetailDialog::~OutboundOrderDetailDialog()
+{
+    delete ui;
 }
 QString OutboundOrderDetailDialog::mapStatusToString(OutboundOrderStatus status)
 {

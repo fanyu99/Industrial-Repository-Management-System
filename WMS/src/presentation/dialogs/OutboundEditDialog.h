@@ -20,6 +20,9 @@
 enum class OutboundEditMode {
     Create, // 创建出库单
 };
+namespace Ui {
+class OutboundEditDialog;
+}
 class OutboundEditDialog : public QDialog {
     Q_OBJECT
 public:
@@ -31,7 +34,7 @@ public:
         CountColumn // 获取订单列数
     };
     OutboundEditDialog(OutboundEditMode mode = OutboundEditMode::Create, QWidget* parent = nullptr);
-    ~OutboundEditDialog() = default;
+    ~OutboundEditDialog();
     bool isMasterdataActiveOnly() const noexcept;
     void setOutboundOrder(const OutboundOrderListItemDto& order); // 设置编辑的订单
     void setProductOptions(const QVector<ProductOptionDto>& productOptions); // 设置产品选项
@@ -89,4 +92,5 @@ private:
     OptionLoadTracker warehouseLoad_; // 刷新仓库上下文
     OptionLoadTracker productLoad_; // 刷新产品上下文
     quint32 pendingWarehouseId_ { 0 }; // 待回显仓库ID
+    Ui::OutboundEditDialog* ui{nullptr};
 };

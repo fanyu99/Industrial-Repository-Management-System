@@ -4,7 +4,7 @@
 #include <QString>
 #include "AppError.h"
 #include "InventoryDto.h"
-#include "ProductDto.h"
+#include "PageDto.h"
 struct BalancePageResult
 {
     bool success{false};

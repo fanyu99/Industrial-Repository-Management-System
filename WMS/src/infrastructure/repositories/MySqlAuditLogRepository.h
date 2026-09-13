@@ -1,6 +1,9 @@
 #pragma once
 #include "AuditContext.h"
-#include <DatabaseTypes.h>
+#include "DatabaseExecutor.h"
+#include "DatabaseTypes.h"
+#include "IAuditLogRepository.h"
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
@@ -26,11 +29,27 @@ struct AuditLogEntry {
     }
 };
 
-class MySqlAuditLogRepository : public QObject {
+class MySqlAuditLogRepository : public QObject, public IAuditLogRepository {
     Q_OBJECT
 public:
-    explicit MySqlAuditLogRepository(QObject* parent = nullptr);
+    explicit MySqlAuditLogRepository(DatabaseExecutor& executor, QObject* parent = nullptr);
     ~MySqlAuditLogRepository() = default;
-
+    // 通过外界的上下文构建对应的插入审计语句(供其他Repository在事务中写入审计日志)
     static DatabaseStatement buildInsertStatement(const AuditLogEntry& entry);
+    // 分页查询审计日志
+    void listAuditLogs(const AuditLogFilter& filter,
+        const PageRequest& pageRequest,
+        QObject* owner,
+        PageCallback callback) override;
+    // 将数据库错误映射为应用错误
+    static AppError mapDatabaseErrorToAppError(const DatabaseError& error,
+        const QString& operationContext = QString(),
+        int failedStatementIndex = -1);
+private slots:
+    // 任务完成,处理回调
+    void onTaskFinished(const DatabaseResult& result);
+
+private:
+    DatabaseExecutor& executor_;
+    QHash<QUuid, PendingRequest> pending_;
 };

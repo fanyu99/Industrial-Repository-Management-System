@@ -4,6 +4,7 @@
 #include "DatabaseTypes.h"
 #include "IInventoryRepository.h"
 #include "InventoryDto.h"
+#include "PageDto.h"
 #include <QHash>
 
 class MySqlInventoryRepository : public QObject, public IInventoryRepository {

@@ -36,6 +36,7 @@ inline bool roleHasPermission(Role role, Permission permission)
         switch (permission) {
         case Permission::ManageUsers:
         case Permission::ViewUsers:
+        case Permission::ViewAuditLogs:
             return false;
         default:
             return true;

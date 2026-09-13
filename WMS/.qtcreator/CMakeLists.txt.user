@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE QtCreatorProject>
-<!-- Written by QtCreator 20.0.1, 2026-09-11T23:41:49. -->
+<!-- Written by QtCreator 20.0.1, 2026-09-12T02:16:10. -->
 <qtcreator>
  <data>
   <variable>EnvironmentId</variable>
@@ -51,6 +51,7 @@
    </valuemap>
    <value type="bool" key="AutoTest.ApplyFilter">false</value>
    <valuemap type="QVariantMap" key="AutoTest.CheckStates">
+    <value type="Qt::CheckState" key="1@:Qt 测试">PartiallyChecked</value>
     <value type="Qt::CheckState" key="1@D:/Desktop/WMS/WMS/tests/test_config/test_config_manager.cpp:cleanupTestCase">Unchecked</value>
     <value type="Qt::CheckState" key="1@D:/Desktop/WMS/WMS/tests/test_config/test_config_manager.cpp:initTestCase">Unchecked</value>
     <value type="Qt::CheckState" key="1@D:/Desktop/WMS/WMS/tests/test_database/test_database_transaction.cpp:cleanupTestCase">Unchecked</value>

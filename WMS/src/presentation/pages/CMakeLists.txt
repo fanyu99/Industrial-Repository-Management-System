@@ -29,7 +29,13 @@ qt_add_library(WmsOutboundPage STATIC
 qt_add_library(WmsInventoryPage STATIC
     InventoryPage.cpp InventoryPage.h InventoryPage.ui
 )
-
+# AuditLogPage
+qt_add_library(WmsAuditLogPage
+STATIC
+AuditLogPage.cpp
+AuditLogPage.h
+AuditLogPage.ui
+)
 # 总库
 qt_add_library(WmsPages INTERFACE)
 
@@ -78,6 +84,13 @@ target_link_libraries(WmsInventoryPage PUBLIC
     WmsInventoryMovementDetailDialog
     WmsMasterDataServices
 )
+target_link_libraries(WmsAuditLogPage PUBLIC Qt6::Core Qt6::Widgets
+WmsPageNavigator
+WmsAuditLogServices
+WmsAuditLogTableModel
+WmsAuditLogDetailDialog
+WmsMasterDataServices
+)
 
 target_link_libraries(WmsPages
     INTERFACE
@@ -87,6 +100,7 @@ target_link_libraries(WmsPages
     WmsInboundPage
     WmsOutboundPage
     WmsInventoryPage
+    WmsAuditLogPage
 )
 target_include_directories(WmsPageNavigator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(WmsLoginPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src/infrastructure/config)
@@ -97,3 +111,4 @@ target_include_directories(WmsOutboundPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 )
 target_include_directories(WmsInventoryPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 )
+target_include_directories(WmsAuditLogPage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

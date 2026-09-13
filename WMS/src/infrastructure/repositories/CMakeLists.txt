@@ -66,6 +66,7 @@ qt_add_library(WmsAuditLogRepository STATIC
 target_link_libraries(WmsAuditLogRepository PRIVATE
     WmsDatabase
     WmsDto
+    WmsAuditLogServices
 )
 target_include_directories(WmsAuditLogRepository PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}

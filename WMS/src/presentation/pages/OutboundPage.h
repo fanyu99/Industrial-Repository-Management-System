@@ -4,6 +4,7 @@
 #include "OutboundEditDialog.h"
 #include "OutboundService.h"
 #include "OutboundTableModel.h"
+#include "PageDto.h"
 #include "PageNavigator.h"
 #include "ProductService.h"
 #include "qcombobox.h"

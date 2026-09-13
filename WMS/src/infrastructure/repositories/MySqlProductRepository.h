@@ -4,6 +4,7 @@
 #include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IProductRepository.h"
+#include "PageDto.h"
 #include <QHash>
 #include <QObject>
 #include <QPointer>

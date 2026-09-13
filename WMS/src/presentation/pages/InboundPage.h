@@ -8,6 +8,7 @@
 #include "InboundService.h"
 #include "InboundTableModel.h"
 #include "MasterDataService.h"
+#include "PageDto.h"
 #include "PageNavigator.h"
 #include "ProductService.h"
 namespace Ui {

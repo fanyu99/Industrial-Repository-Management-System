@@ -21,11 +21,14 @@ enum class ProductEditMode {
     Edit, // 编辑产品
     EditState // 编辑产品状态
 };
+namespace Ui {
+class ProductEditDialog;
+}
 class ProductEditDialog : public QDialog {
     Q_OBJECT
 public:
     ProductEditDialog(ProductEditMode mode = ProductEditMode::Create, QWidget* parent = nullptr);
-    ~ProductEditDialog() = default;
+    ~ProductEditDialog();
     quint32 editingProductId() const noexcept; // 获取当前编辑的产品ID
     bool isActive() const noexcept; // 获取当前产品的状态
     bool isMasterdataActiveOnly() const noexcept; // 获取分类/单位仅激活复选框状态
@@ -63,4 +66,5 @@ private:
     quint32 pendingCategoryId_ { 0 }; // 待回显分类ID
     quint32 pendingUnitId_ { 0 }; // 待回显单位ID
     quint64 masterDataReloadSeq_ { 0 }; // 基础数据重新加载序列号
+    Ui::ProductEditDialog* ui{nullptr};
 };

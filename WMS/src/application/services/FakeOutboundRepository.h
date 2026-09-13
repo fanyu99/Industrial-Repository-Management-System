@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IOutboundRepository.h"
+#include "PageDto.h"
 
 #include <QDateTime>
 #include <QPointer>

@@ -3,7 +3,7 @@
 // 数据来源: InventoryService::listMovements() 返回的 PageResult
 #pragma once
 #include "InventoryDto.h"
-#include "ProductDto.h"
+#include "PageDto.h"
 #include <QDialog>
 #include <QFormLayout>
 #include <QLabel>
@@ -12,6 +12,10 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include <optional>
+
+namespace Ui {
+class InventoryMovementDetailDialog;
+}
 
 class InventoryMovementDetailDialog : public QDialog {
     Q_OBJECT
@@ -22,7 +26,7 @@ public:
         const InventoryMovementQuery& query,
         const PageResult<InventoryMovementListItemDto>& page,
         QWidget* parent = nullptr);
-    ~InventoryMovementDetailDialog() = default;
+    ~InventoryMovementDetailDialog();
 
     // 映射流水类型为字符串
     static QString mapMovementTypeToString(MovementType type);
@@ -46,4 +50,5 @@ private:
     // 布局
     QFormLayout* formLayout { nullptr };
     QVBoxLayout* mainLayout { nullptr };
+    Ui::InventoryMovementDetailDialog* ui{nullptr};
 };

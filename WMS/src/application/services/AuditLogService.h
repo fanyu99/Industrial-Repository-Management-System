@@ -1,0 +1,46 @@
+#pragma once
+#include "IAuditLogRepository.h"
+#include "AuditLogDto.h"
+#include "PageDto.h"
+#include "Permission.h"
+#include "SessionManager.h"
+#include <QObject>
+#include <QString>
+
+// 审计日志服务:只读查询,负责权限边界与查询参数校验
+class AuditLogService : public QObject {
+    Q_OBJECT
+public:
+    explicit AuditLogService(
+        IAuditLogRepository& repository,
+        SessionManager& sessionManager,
+        QObject* parent = nullptr);
+    ~AuditLogService() = default;
+
+    using PageCallback = IAuditLogRepository::PageCallback;
+
+    // 设置当前用户
+    void setCurrentUser(const AuthenticatedUser& user);
+    // 清除当前用户
+    void clearCurrentUser();
+    // 获取当前的用户
+    std::optional<AuthenticatedUser> currentUser() const noexcept;
+    // 检查是否有指定权限
+    [[nodiscard]] bool hasPermission(Permission permission) const noexcept;
+    // 校验是否有权限
+    [[nodiscard]] std::optional<AppError> authorize(Permission permission) const noexcept;
+    // 校验分页请求是否合法
+    [[nodiscard]] std::optional<AppError> validatePageRequest(const PageRequest& request) const noexcept;
+    // 校验审计日志过滤器
+    [[nodiscard]] std::optional<AppError> validateFilter(const AuditLogFilter& filter) const noexcept;
+    // 列出审计日志
+    void listAuditLogs(
+        const AuditLogFilter& filter,
+        const PageRequest& request,
+        QObject* owner,
+        PageCallback callback);
+
+private:
+    IAuditLogRepository& repository_;
+    SessionManager& sessionManager_;
+};

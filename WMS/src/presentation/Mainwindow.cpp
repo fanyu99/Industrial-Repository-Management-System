@@ -13,6 +13,7 @@ Mainwindow::Mainwindow(MasterDataService *masterDataService_,
                        InboundService *inboundService_,
                        OutboundService *outboundService_,
                        InventoryService *inventoryService_,
+                       AuditLogService *auditLogService_,
                        const LoginConfig &loginConfig_,
                        QWidget *parent)
     : QMainWindow(parent)
@@ -23,6 +24,7 @@ Mainwindow::Mainwindow(MasterDataService *masterDataService_,
     , outboundService(outboundService_)
     , masterDataService(masterDataService_)
     , inventoryService(inventoryService_)
+    , auditLogService(auditLogService_)
     , loginConfig(loginConfig_)
 {
     ui->setupUi(this);
@@ -48,17 +50,20 @@ Mainwindow::Mainwindow(MasterDataService *masterDataService_,
     actOutbound = navigatorBar->addAction("出库");
     actProduct = navigatorBar->addAction("产品");
     actInventory = navigatorBar->addAction("库存");
+    actAuditLog = navigatorBar->addAction("审计日志");
     actLogout = navigatorBar->addAction("登出");
     actInbound->setCheckable(true);
     actOutbound->setCheckable(true);
     actProduct->setCheckable(true);
     actInventory->setCheckable(true);
+    actAuditLog->setCheckable(true);
     actLogout->setCheckable(true);
 
     connect(actInbound, &QAction::triggered, this, &Mainwindow::switchToInboundPage);
     connect(actOutbound, &QAction::triggered, this, &Mainwindow::switchToOutboundPage);
     connect(actProduct, &QAction::triggered, this, &Mainwindow::switchToProductPage);
     connect(actInventory, &QAction::triggered, this, &Mainwindow::switchToInventoryPage);
+    connect(actAuditLog, &QAction::triggered, this, &Mainwindow::switchToAuditLogPage);
     connect(actLogout, &QAction::triggered, this, &Mainwindow::Logout);
     connect(this, &Mainwindow::pageChanged, this, &Mainwindow::updateNavigatorAction);
 
@@ -131,6 +136,11 @@ void Mainwindow::updateNavigatorAction()
         actInventory->setEnabled(authenticated && !error.has_value());
         actInventory->setChecked(index == PageIndex::InventoryPageIndex);
     }
+    if (actAuditLog) {
+        const auto error = auditLogService->authorize(Permission::ViewAuditLogs);
+        actAuditLog->setEnabled(authenticated && !error.has_value());
+        actAuditLog->setChecked(index == PageIndex::AuditLogPageIndex);
+    }
     if (actLogout) {
         actLogout->setEnabled(authenticated);
         actLogout->setChecked(false);
@@ -144,7 +154,7 @@ void Mainwindow::initializePages()
         return;
     const auto user = authService->currentUser();
     if (!user.has_value() || !masterDataService || !stack || !productService
-        || !inboundService || !outboundService)
+        || !inboundService || !outboundService || !auditLogService)
         return;
 
     // 初始化/更新各页面
@@ -178,6 +188,12 @@ void Mainwindow::initializePages()
     } else {
         inventoryPage->setCurrentUser(user.value());
     }
+    if (!auditLogPage) {
+        auditLogPage = ui->auditLogPage;
+        auditLogPage->init(auditLogService, new AuditLogTableModel(this));
+    } else {
+        auditLogPage->setCurrentUser(user.value());
+    }
 
     this->setAuthenticatedUi(true);
     this->updateNavigatorAction();
@@ -210,6 +226,8 @@ void Mainwindow::Logout()
         productPage->clearCurrentUser();
     if (inventoryPage)
         inventoryPage->clearCurrentUser();
+    if (auditLogPage)
+        auditLogPage->clearCurrentUser();
 
     if (navigatorBar) {
         for (auto act : navigatorBar->actions()) {
@@ -270,5 +288,14 @@ void Mainwindow::switchToInventoryPage()
         return;
     stack->setCurrentIndex(static_cast<int>(PageIndex::InventoryPageIndex));
     inventoryPage->reloadCurrentPage();
+    emit pageChanged();
+}
+// 切换到审计日志
+void Mainwindow::switchToAuditLogPage()
+{
+    if (!authService || !authService->isAuthenticated() || !stack || !ui)
+        return;
+    stack->setCurrentIndex(static_cast<int>(PageIndex::AuditLogPageIndex));
+    auditLogPage->reloadCurrentPage();
     emit pageChanged();
 }

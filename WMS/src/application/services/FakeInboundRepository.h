@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IInboundRepository.h"
+#include "PageDto.h"
 
 #include <QDateTime>
 #include <QHash>

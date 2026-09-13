@@ -1,4 +1,5 @@
 #include "InboundEditDialog.h"
+#include "ui_InboundEditDialog.h"
 #include <QCompleter>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -11,97 +12,33 @@
 InboundEditDialog::InboundEditDialog(InboundEditMode editMode, QWidget* parent)
     : editMode_(editMode)
     , QDialog(parent)
+    , ui(new Ui::InboundEditDialog)
 {
-    this->setObjectName(QStringLiteral("InboundEditDialog"));
-    this->setWindowTitle(QStringLiteral("创建入库订单"));
-    this->resize(600, 500);
-    this->setMinimumSize(500, 400);
-    
-    // 主布局
-    QVBoxLayout* mainLayout = new QVBoxLayout(this);
-    // 表单布局
-    QFormLayout* formLayout = new QFormLayout();
-    // 订单编号
-    orderNoEdit_ = new QLineEdit(this);
-    orderNoEdit_->setObjectName(QStringLiteral("InboundEditDialog_orderNoEdit"));
-    orderNoEdit_->setPlaceholderText(QStringLiteral("自动生成:INB-YYYYMMDD-######"));
-    orderNoEdit_->setReadOnly(true); // 只读(创建时自动生成)
-    formLayout->addRow(QStringLiteral("入库订单编号"), orderNoEdit_);
-    // 1.供应商
-    supplierEdit_ = new QLineEdit(this);
-    supplierEdit_->setObjectName(QStringLiteral("InboundEditDialog_supplierEdit"));
-    supplierEdit_->setPlaceholderText(QStringLiteral("请输入供应商"));
-    formLayout->addRow(QStringLiteral("供应商"), supplierEdit_);
-    // 2.操作人
-    operatorNameEdit_ = new QLineEdit(this);
-    operatorNameEdit_->setObjectName(QStringLiteral("InboundEditDialog_operatorNameEdit"));
-    operatorNameEdit_->setPlaceholderText(QStringLiteral("当前用户"));
-    operatorNameEdit_->setReadOnly(true); // 只读
-    formLayout->addRow(QStringLiteral("操作人"), operatorNameEdit_);
-    // 3.仓库
-    warehouseComboBox_ = new QComboBox(this);
-    warehouseComboBox_->setObjectName(QStringLiteral("InboundEditDialog_warehouseComboBox"));
-    formLayout->addRow(QStringLiteral("仓库:"), warehouseComboBox_);
-    // 4.仅显示活跃仓库复选框
-    masterdataActiveOnlyCheckBox_ = new QCheckBox(QStringLiteral("仅显示活跃仓库"), this);
-    masterdataActiveOnlyCheckBox_->setObjectName(QStringLiteral("InboundEditDialog_masterdataActiveOnlyCheckBox"));
-    masterdataActiveOnlyCheckBox_->setChecked(true);
-    formLayout->addRow(QStringLiteral("仅显示活跃仓库"), masterdataActiveOnlyCheckBox_);
-    // 5.明细数
-    lineCountEdit_ = new QLineEdit(QStringLiteral("0"), this);
-    lineCountEdit_->setObjectName(QStringLiteral("InboundEditDialog_lineCountEdit"));
-    lineCountEdit_->setReadOnly(true); // 自动计算
-    formLayout->addRow(QStringLiteral("明细数"), lineCountEdit_);
-    // 6.总数量
-    totalQuantityEdit_ = new QLineEdit(QStringLiteral("0"), this);
-    totalQuantityEdit_->setObjectName(QStringLiteral("InboundEditDialog_totalQuantityEdit"));
-    totalQuantityEdit_->setReadOnly(true); // 自动计算
-    formLayout->addRow(QStringLiteral("总数量"), totalQuantityEdit_);
-    // 7.备注
-    remarkEdit_ = new QTextEdit(this);
-    remarkEdit_->setObjectName(QStringLiteral("InboundEditDialog_remarkEdit"));
-    formLayout->addRow(QStringLiteral("备注"), remarkEdit_);
-    // 8.添加行/删除行按钮布局
-    QHBoxLayout* lineBtnLayout = new QHBoxLayout();
-    addLineBtn_ = new QPushButton(QStringLiteral("添加行"), this);
-    addLineBtn_->setObjectName(QStringLiteral("InboundEditDialog_addLineBtn"));
-    removeLineBtn_ = new QPushButton(QStringLiteral("删除行"), this);
-    removeLineBtn_->setObjectName(QStringLiteral("InboundEditDialog_removeLineBtn"));
-    lineBtnLayout->addWidget(addLineBtn_);
-    lineBtnLayout->addWidget(removeLineBtn_);
-
-    // 9.入库订单明细表
-    linesTable_ = new QTableWidget(this);
-    linesTable_->setObjectName(QStringLiteral("InboundEditDialog_linesTable"));
-    linesTable_->setColumnCount(static_cast<int>(LineColumn::CountColumn));
-    linesTable_->setHorizontalHeaderLabels({
-        QStringLiteral("产品(编号)"),
-        QStringLiteral("数量"),
-        QStringLiteral("单价"),
-    });
-    linesTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    linesTable_->setSelectionMode(QAbstractItemView::SingleSelection);
-    linesTable_->horizontalHeader()->setStretchLastSection(true);
+    ui->setupUi(this);
+    orderNoEdit_ = ui->InboundEditDialog_orderNoEdit;
+    supplierEdit_ = ui->InboundEditDialog_supplierEdit;
+    operatorNameEdit_ = ui->InboundEditDialog_operatorNameEdit;
+    warehouseComboBox_ = ui->InboundEditDialog_warehouseComboBox;
+    masterdataActiveOnlyCheckBox_ = ui->InboundEditDialog_masterdataActiveOnlyCheckBox;
+    lineCountEdit_ = ui->InboundEditDialog_lineCountEdit;
+    totalQuantityEdit_ = ui->InboundEditDialog_totalQuantityEdit;
+    remarkEdit_ = ui->InboundEditDialog_remarkEdit;
+    addLineBtn_ = ui->InboundEditDialog_addLineBtn;
+    removeLineBtn_ = ui->InboundEditDialog_removeLineBtn;
+    linesTable_ = ui->InboundEditDialog_linesTable;
+    sureButtonBox_ = ui->InboundEditDialog_sureButtonBox;
     linesTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
 
-    // 10.确认按钮框
-    sureButtonBox_ = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    sureButtonBox_->setObjectName(QStringLiteral("InboundEditDialog_sureButtonBox"));
-
-    // 添加布局
-    mainLayout->addLayout(formLayout);
-    mainLayout->addLayout(lineBtnLayout);
-    mainLayout->addWidget(linesTable_);
-    mainLayout->addWidget(sureButtonBox_);
-
     // 连接信号槽
-    connect(sureButtonBox_, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(sureButtonBox_, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(masterdataActiveOnlyCheckBox_, &QCheckBox::toggled, this, &InboundEditDialog::masterdataActiveOnlyChanged);
     connect(linesTable_, &QTableWidget::itemChanged, this, &InboundEditDialog::updateLineSummary);
     connect(addLineBtn_, &QPushButton::clicked, this, &InboundEditDialog::addEmptyLine);
     connect(removeLineBtn_, &QPushButton::clicked, this, &InboundEditDialog::removeSelectedLine);
     setMode(editMode_);
+}
+InboundEditDialog::~InboundEditDialog()
+{
+    delete ui;
 }
 // 设置订单信息
 void InboundEditDialog::setInboundOrder(const InboundOrderListItemDto& order)

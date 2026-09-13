@@ -160,5 +160,5 @@ int OutboundTableModel::pageSize() const noexcept
 // 获取总页数
 int OutboundTableModel::totalPages() const noexcept
 {
-    return (total() + pageSize() - 1) / pageSize();
+    return page_.totalPages();
 }

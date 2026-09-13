@@ -1,6 +1,7 @@
 // 产品表格模型 ProductTableModel
 // 用于与ProductService进行交互,并在UI中展示产品信息
 #pragma once
+#include "PageDto.h"
 #include "ProductDto.h"
 #include <QAbstractTableModel>
 #include <QModelIndex>

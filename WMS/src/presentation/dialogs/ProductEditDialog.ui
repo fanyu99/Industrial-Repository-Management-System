@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ProductEditDialog</class>
+ <widget class="QDialog" name="ProductEditDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>400</width>
+    <height>520</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>创建产品</string>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <item>
+    <layout class="QFormLayout" name="formLayout">
+     <item row="0" column="0">
+      <widget class="QLabel" name="formLabel_code">
+       <property name="text">
+        <string>产品编码:</string>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="1">
+      <widget class="QLineEdit" name="ProductEditDialog_codeEdit">
+       <property name="placeholderText">
+        <string>请输入产品编码</string>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="0">
+      <widget class="QLabel" name="formLabel_name">
+       <property name="text">
+        <string>产品名称:</string>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="1">
+      <widget class="QLineEdit" name="ProductEditDialog_nameEdit">
+       <property name="placeholderText">
+        <string>请输入产品名称</string>
+       </property>
+      </widget>
+     </item>
+     <item row="2" column="0">
+      <widget class="QLabel" name="formLabel_category">
+       <property name="text">
+        <string>产品分类:</string>
+       </property>
+      </widget>
+     </item>
+     <item row="2" column="1">
+      <widget class="QComboBox" name="ProductEditDialog_categoryNameComboBox"/>
+     </item>
+     <item row="3" column="0">
+      <widget class="QLabel" name="formLabel_unit">
+       <property name="text">
+        <string>产品单位:</string>
+       </property>
+      </widget>
+     </item>
+     <item row="3" column="1">
+      <widget class="QComboBox" name="ProductEditDialog_unitNameComboBox"/>
+     </item>
+     <item row="4" column="0">
+      <widget class="QLabel" name="formLabel_spec">
+       <property name="text">
+        <string>产品规格:</string>
+       </property>
+      </widget>
+     </item>
+     <item row="4" column="1">
+      <widget class="QTextEdit" name="ProductEditDialog_specificationEdit">
+       <property name="placeholderText">
+        <string>请输入产品规格</string>
+       </property>
+      </widget>
+     </item>
+     <item row="5" column="0">
+      <widget class="QLabel" name="formLabel_safety">
+       <property name="text">
+        <string>安全库存:</string>
+       </property>
+      </widget>
+     </item>
+     <item row="5" column="1">
+      <widget class="QSpinBox" name="ProductEditDialog_safetyStockSpin">
+       <property name="minimum">
+        <number>0</number>
+       </property>
+       <property name="maximum">
+        <number>999999999</number>
+       </property>
+      </widget>
+     </item>
+     <item row="6" column="0">
+      <widget class="QLabel" name="formLabel_active">
+       <property name="text">
+        <string>产品状态:</string>
+       </property>
+      </widget>
+     </item>
+     <item row="6" column="1">
+      <widget class="QCheckBox" name="ProductEditDialog_activeCheckBox">
+       <property name="text">
+        <string>启用产品</string>
+       </property>
+       <property name="checked">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item row="7" column="0">
+      <widget class="QLabel" name="formLabel_masterdata">
+       <property name="text">
+        <string>分类/单位仅激活:</string>
+       </property>
+      </widget>
+     </item>
+     <item row="7" column="1">
+      <widget class="QCheckBox" name="ProductEditDialog_masterdataActiveOnlyCheckBox">
+       <property name="text">
+        <string>仅激活的单位/分类</string>
+       </property>
+       <property name="checked">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="ProductEditDialog_sureButtonBox">
+     <property name="orientation">
+      <enum>Qt::Orientation::Horizontal</enum>
+     </property>
+     <property name="standardButtons">
+      <set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Ok</set>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections>
+  <connection>
+   <sender>ProductEditDialog_sureButtonBox</sender>
+   <signal>accepted()</signal>
+   <receiver>ProductEditDialog</receiver>
+   <slot>accept()</slot>
+  </connection>
+  <connection>
+   <sender>ProductEditDialog_sureButtonBox</sender>
+   <signal>rejected()</signal>
+   <receiver>ProductEditDialog</receiver>
+   <slot>reject()</slot>
+  </connection>
+ </connections>
+</ui>

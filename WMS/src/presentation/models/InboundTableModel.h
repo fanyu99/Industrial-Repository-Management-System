@@ -1,7 +1,7 @@
  // 入库订单页
 #pragma once
 #include "InboundDto.h"
-#include "ProductDto.h"
+#include "PageDto.h"
 #include <QVariant>
 #include <QModelIndex>
 #include <QObject>

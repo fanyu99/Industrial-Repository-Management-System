@@ -121,5 +121,5 @@ int ProductTableModel::pageSize() const noexcept
 // 获取总页数
 int ProductTableModel::totalPages() const noexcept
 {
-    return (total() + pageSize() - 1) / pageSize();
+    return page_.totalPages();
 }

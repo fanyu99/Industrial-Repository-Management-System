@@ -9,12 +9,15 @@
 #include <optional>
 #include <QVBoxLayout>
 #include <QFormLayout>
+namespace Ui {
+class InboundOrderDetailDialog;
+}
 class InboundOrderDetailDialog : public QDialog {
     Q_OBJECT
 public:
     explicit InboundOrderDetailDialog(QWidget* parent = nullptr);
     explicit InboundOrderDetailDialog(const InboundOrderDetailDto& orderDetail_, QWidget* parent = nullptr);
-    ~InboundOrderDetailDialog() = default;
+    ~InboundOrderDetailDialog();
     // 映射状态为字符串
     static QString mapStatusToString(InboundOrderStatus status);
     // 设置订单详情
@@ -39,4 +42,5 @@ private:
     QTableWidget* detailLinesTable { nullptr };
     QFormLayout* formLayout { nullptr };
     QVBoxLayout* mainLayout { nullptr };
+    Ui::InboundOrderDetailDialog* ui{nullptr};
 };
