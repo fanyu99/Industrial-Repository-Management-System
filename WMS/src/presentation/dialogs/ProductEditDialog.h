@@ -1,7 +1,6 @@
 // ProductEditDialog 产品编辑对话框
 #pragma once
 #include "ProductDto.h"
-#include "ProductRequests.h"
 #include <QAbstractItemView>
 #include <QCheckBox>
 #include <QComboBox>

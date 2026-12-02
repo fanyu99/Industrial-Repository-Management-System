@@ -1,5 +1,5 @@
 #pragma once
-#include "AuditContext.h"
+#include "AuditLogDto.h"
 #include "IProductRepository.h"
 #include "PageDto.h"
 #include "Permission.h"

@@ -1,5 +1,5 @@
 #pragma once
-#include "AuditContext.h"
+#include "AuditLogDto.h"
 #include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IAuditLogRepository.h"

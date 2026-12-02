@@ -1,6 +1,6 @@
 #pragma once
 #include "AppError.h"
-#include "AuditContext.h"
+#include "AuditLogDto.h"
 #include "InboundDto.h"
 #include "PageDto.h"
 #include <QString>

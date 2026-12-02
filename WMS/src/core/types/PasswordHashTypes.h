@@ -1,8 +1,13 @@
 // 密码哈希相关类型定义
-// 将纯数据结构从 Infrastructure 层提升到 Domain 层，解决循环依赖
 #pragma once
 #include <QByteArray>
 #include <QString>
+
+// 目前仅支持pbkdf2_hmac_sha256算法:
+constexpr auto kPbkdf2Sha256Name = "pbkdf2_hmac_sha256";
+constexpr int minSaltLength = 16; // 最小盐长度
+constexpr int minHashLength = 32; // 最小的hash长度
+constexpr int nowAlgorithmVersion = 1; // 当前算法版本号
 
 // 密码hash策略
 struct PasswordHashPolicy {
@@ -11,7 +16,12 @@ struct PasswordHashPolicy {
     int iterations { 0 }; // 迭代次数(-1表示无效,0表示默认值,但是无效)
     int saltLength { 16 }; // 盐长度
     int hashLength { 32 }; // hash长度
-    [[nodiscard]] bool isValid() const; // 校验策略是否有效
+    [[nodiscard]] bool isValid() const
+    {
+        // -1表示无效,0表示默认值,但是无效
+        return algorithmVersion <= nowAlgorithmVersion && algorithmVersion >= 1 && iterations > 0 && saltLength >= minSaltLength && hashLength >= minHashLength
+            && hashName == kPbkdf2Sha256Name;
+    }
 };
 
 // 密码hash记录
@@ -22,7 +32,11 @@ struct PasswordHashRecord {
     QByteArray salt; // 随机盐
     QByteArray hash; // 密码hash值
     [[nodiscard]] bool isValid() const
-    ;
+    {
+        // -1表示无效,0表示默认值,但是无效
+        return algorithmVersion <= nowAlgorithmVersion && algorithmVersion >= 1 && iterations > 0 && hash.size() >= minHashLength && salt.size() >= minSaltLength
+            && hashName == kPbkdf2Sha256Name;
+    }
 };
 
 // 密码hash结果error

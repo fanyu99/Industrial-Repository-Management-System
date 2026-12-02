@@ -19,7 +19,7 @@
 #include "DatabaseTypes.h"
 #include "FakeInboundRepository.h"
 #include "InboundOrder.h"
-#include "InboundRequests.h"
+#include "InboundDto.h"
 #include "InboundService.h"
 #include "MySqlInboundRepository.h"
 #include "PageDto.h"

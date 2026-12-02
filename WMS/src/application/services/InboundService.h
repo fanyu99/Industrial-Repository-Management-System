@@ -1,7 +1,7 @@
 #pragma once
-#include "AuditContext.h"
+#include "AuditLogDto.h"
 #include "IInboundRepository.h"
-#include "InboundRequests.h"
+#include "InboundDto.h"
 #include "PageDto.h"
 #include "Permission.h"
 #include "SessionManager.h"

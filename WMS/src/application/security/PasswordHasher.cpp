@@ -1,22 +1,5 @@
 #include "PasswordHasher.h"
 
-// 校验策略是否有效
-bool PasswordHashPolicy::isValid() const
-{
-    // 校验策略是否有效
-    // -1表示无效,0表示默认值,但是无效
-    return this->algorithmVersion <= nowAlgorithmVersion && this->algorithmVersion >= 1 && this->iterations > 0 && this->saltLength >= minSaltLength && this->hashLength >= minHashLength
-        && this->hashName == kPbkdf2Sha256Name; // 目前仅支持pbkdf2_hmac_sha256算法
-}
-// 校验记录是否有效
-bool PasswordHashRecord::isValid() const
-{
-    // 校验记录是否有效
-    // -1表示无效,0表示默认值,但是无效
-    return this->algorithmVersion <= nowAlgorithmVersion && this->algorithmVersion >= 1 && this->iterations > 0 && this->hash.size() >= minHashLength && this->salt.size() >= minSaltLength
-        && this->hashName == kPbkdf2Sha256Name; // 目前仅支持pbkdf2_hmac_sha256算法
-}
-
 // 获取密码hash记录(返回记录和错误信息)
 QPair<PasswordHashRecord, PasswordHashError> PasswordHasher::hashPassword(const QString& password, const PasswordHashPolicy& policy) const
 {

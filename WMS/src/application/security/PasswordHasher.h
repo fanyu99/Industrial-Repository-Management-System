@@ -17,12 +17,6 @@ PasswordHash::hashPassword()用作入口
 #include <QRandomGenerator>
 #include <QString>
 
-// 目前仅支持pbkdf2_hmac_sha256算法:
-constexpr auto kPbkdf2Sha256Name = "pbkdf2_hmac_sha256";
-constexpr int minSaltLength = 16; // 最小盐长度
-constexpr int minHashLength = 32; // 最小的hash长度
-constexpr int nowAlgorithmVersion = 1; // 当前算法版本号
-
 // 密码hash器
 class PasswordHasher {
 public:

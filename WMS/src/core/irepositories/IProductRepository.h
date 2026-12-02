@@ -1,7 +1,7 @@
 // 物资仓库接口
 #pragma once
 #include "AppError.h"
-#include "AuditContext.h"
+#include "AuditLogDto.h"
 #include "PageDto.h"
 #include "ProductDto.h"
 #include "product.h"

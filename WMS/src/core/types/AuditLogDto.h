@@ -27,3 +27,8 @@ struct AuditLogFilter
     QDateTime from;     // 起始时间
     QDateTime to;       // 结束时间
 };
+// 审计上下文
+struct AuditContext {
+    QString userName;
+    quint32 operatorId { 0 };
+};
