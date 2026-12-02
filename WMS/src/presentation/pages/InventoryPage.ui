@@ -64,6 +64,13 @@
       </widget>
      </item>
      <item>
+      <widget class="QCheckBox" name="InventoryPage_lowStockCheckBox">
+       <property name="text">
+        <string>查看低库存产品</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QPushButton" name="InventoryPage_reloadBtn">
        <property name="text">
         <string>重新加载</string>

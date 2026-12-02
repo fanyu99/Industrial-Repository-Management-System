@@ -1,0 +1,3 @@
+qt_add_executable(test_database_transaction test_database_transaction.cpp)
+target_link_libraries(test_database_transaction PRIVATE WmsDatabase Qt6::Test Qt6::Core )
+add_test(NAME test_database_transaction COMMAND test_database_transaction)

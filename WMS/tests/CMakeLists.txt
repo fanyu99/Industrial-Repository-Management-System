@@ -1,0 +1,11 @@
+enable_testing()
+
+add_subdirectory(test_auth)
+add_subdirectory(test_database)
+add_subdirectory(test_config)
+add_subdirectory(test_security)
+add_subdirectory(test_product)
+add_subdirectory(test_presentation)
+add_subdirectory(test_inbound)
+add_subdirectory(test_outbound)
+add_subdirectory(test_masterdata)

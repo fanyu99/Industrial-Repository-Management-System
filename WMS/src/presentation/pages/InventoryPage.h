@@ -1,5 +1,6 @@
 // InventoryPage 库存余额页:显示产品在各仓库的库存余额及流水明细
 #pragma once
+#include <QCheckBox>
 #include <QComboBox>
 #include <QItemSelectionModel>
 #include <QLabel>
@@ -60,6 +61,9 @@ public slots:
     void onReloadClicked();
     void onDetailClicked();
 
+private slots:
+    void onLowStockCheckBoxClicked(bool checked);
+
 private:
     Ui::InventoryPage* ui { nullptr };
 
@@ -80,6 +84,7 @@ private:
     // 操作按钮
     QPushButton* reloadBtn_ { nullptr };
     QPushButton* detailBtn_ { nullptr };
+    QCheckBox* lowStockCheckBox_{nullptr};
 
     // 视图
     QTableView* tableView_ { nullptr };

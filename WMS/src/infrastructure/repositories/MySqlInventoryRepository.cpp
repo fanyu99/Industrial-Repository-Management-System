@@ -70,6 +70,8 @@ JOIN products p ON p.id = s.product_id
         whereConditions << QStringLiteral("w.id = :warehouseId");
         parametersMap.insert("warehouseId", filter.warehouseId.value());
     }
+    if (filter.status == InventoryStatusFilter::lowStockOnly)
+        whereConditions << QStringLiteral("p.safety_stock <= s.quantity ");
     QString whereResult = whereConditions.isEmpty()
         ? QStringLiteral("")
         : QStringLiteral("WHERE ")
@@ -84,21 +86,20 @@ JOIN products p ON p.id = s.product_id
     DatabaseStatement statement2;
     statement2.type = StatementType::Query;
     statement2
-        .sql
-        = QStringLiteral(R"(
+        .sql = QStringLiteral(R"(
 SELECT
 p.id AS productId,
 p.code AS productCode,
 p.name AS productName,
+p.safety_stock AS safetyStock,
 w.id AS warehouseId,
 w.code AS warehouseCode,
 w.name AS warehouseName,
 s.quantity AS currentInventory,
 s.updated_at AS updatedAt
-)") + fromSql
-        + whereResult
-        + QStringLiteral(
-            R"( ORDER BY s.updated_at DESC,productId ASC LIMIT :limit OFFSET :offset  )");
+)") + fromSql + whereResult
+               + QStringLiteral(
+                   R"( ORDER BY s.updated_at DESC,productId ASC LIMIT :limit OFFSET :offset  )");
     statement2.parameters = parametersMap;
     statement2.parameters.insert("offset", (request.page - 1) * request.pageSize);
     statement2.parameters.insert("limit", request.pageSize);
@@ -157,6 +158,8 @@ s.updated_at AS updatedAt
                             dto.productCode = row.value(j).toString();
                         else if (colName == "productName")
                             dto.productName = row.value(j).toString();
+                        else if (colName == "safetyStock")
+                            dto.safetyStock = row.value(j).toInt();
                         else if (colName == "warehouseId")
                             dto.warehouseId = row.value(j).toUInt();
                         else if (colName == "warehouseCode")
@@ -168,11 +171,9 @@ s.updated_at AS updatedAt
                         else if (colName == "updatedAt")
                             dto.updatedAt = row.value(j).toDateTime();
                     }
-                    if (dto.productId == 0
-                        || dto.productCode.trimmed().isEmpty()
-                        || dto.productName.trimmed().isEmpty()
-                        || dto.warehouseId == 0
-                        || dto.warehouseCode.trimmed().isEmpty()
+                    if (dto.productId == 0 || dto.productCode.trimmed().isEmpty()
+                        || dto.productName.trimmed().isEmpty() || dto.safetyStock <= 0
+                        || dto.warehouseId == 0 || dto.warehouseCode.trimmed().isEmpty()
                         || dto.warehouseName.trimmed().isEmpty()) {
                         callback(BalancePageResult { false,
                             {},
@@ -413,15 +414,8 @@ MovementType MySqlInventoryRepository::mapDatabaseTypeToEnum(const QString& type
     return MovementType::Inbound;
 }
 // 将数据库错误映射为应用错误
-AppError MySqlInventoryRepository::mapDatabaseErrorToAppError(const DatabaseError& error,
-    const QString& operationContext,
-    int failedStatementIndex)
+AppError MySqlInventoryRepository::mapDatabaseErrorToAppError(const DatabaseError& error)
 {
-    // 有具体操作上下文时,进行精确错误映射
-    if (!operationContext.isEmpty() && failedStatementIndex >= 0) {
-        // 目前库存模块只有查询操作,无特殊映射
-        Q_UNUSED(failedStatementIndex)
-    }
     // 一般错误
     switch (error.code) {
     case DatabaseErrorCode::QueueFull:

@@ -32,9 +32,7 @@ public:
     // 将数据库错误映射为应用错误
     // operationContext: 操作上下文标识(如"createDraft"、"confirmOrder"),为空时仅按错误码映射
     // failedStatementIndex: 失败语句在事务中的索引,<0时忽略精确映射
-    static AppError mapDatabaseErrorToAppError(const DatabaseError& error,
-        const QString& operationContext = QString(),
-        int failedStatementIndex = -1);
+    static AppError mapDatabaseErrorToAppError(const DatabaseError& error);
 private slots:
     // 任务完成,处理回调
     void onTaskFinished(const DatabaseResult& result);

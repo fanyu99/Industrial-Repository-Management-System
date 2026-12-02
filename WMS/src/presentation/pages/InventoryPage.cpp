@@ -64,6 +64,7 @@ void InventoryPage::init(InventoryService* inventoryService,
     selectionModel_ = tableView_->selectionModel();
     reloadBtn_ = ui->InventoryPage_reloadBtn;
     detailBtn_ = ui->InventoryPage_detailBtn;
+    lowStockCheckBox_ = ui->InventoryPage_lowStockCheckBox;
 
     // 分页导航
     pageNavigator_ = ui->InventoryPage_pageNavigator;
@@ -72,6 +73,10 @@ void InventoryPage::init(InventoryService* inventoryService,
     connect(reloadBtn_, &QPushButton::clicked, this, &InventoryPage::onReloadClicked);
     connect(detailBtn_, &QPushButton::clicked, this, &InventoryPage::onDetailClicked);
     connect(tableView_, &QTableView::doubleClicked, this, &InventoryPage::onDetailClicked);
+    connect(lowStockCheckBox_,
+        &QCheckBox::clicked,
+        this,
+        &InventoryPage::onLowStockCheckBoxClicked);
 
     if (selectionModel_) {
         connect(selectionModel_, &QItemSelectionModel::selectionChanged, this, [this]() {
@@ -144,6 +149,7 @@ InventoryPage::InventoryPage(InventoryService* inventoryService,
     selectionModel_ = tableView_->selectionModel();
     reloadBtn_ = ui->InventoryPage_reloadBtn;
     detailBtn_ = ui->InventoryPage_detailBtn;
+    lowStockCheckBox_ = ui->InventoryPage_lowStockCheckBox;
 
     // 分页导航
     pageNavigator_ = ui->InventoryPage_pageNavigator;
@@ -152,6 +158,10 @@ InventoryPage::InventoryPage(InventoryService* inventoryService,
     connect(reloadBtn_, &QPushButton::clicked, this, &InventoryPage::onReloadClicked);
     connect(detailBtn_, &QPushButton::clicked, this, &InventoryPage::onDetailClicked);
     connect(tableView_, &QTableView::doubleClicked, this, &InventoryPage::onDetailClicked);
+    connect(lowStockCheckBox_,
+        &QCheckBox::clicked,
+        this,
+        &InventoryPage::onLowStockCheckBoxClicked);
 
     if (selectionModel_) {
         connect(selectionModel_, &QItemSelectionModel::selectionChanged, this, [this]() {
@@ -337,6 +347,8 @@ void InventoryPage::resetFilterControls()
         keywordEdit_->clear();
     if (warehouseCombo_)
         warehouseCombo_->setCurrentIndex(0);
+    if (lowStockCheckBox_)
+        lowStockCheckBox_->setChecked(false);
 }
 
 // 加载仓库搜索选项
@@ -395,6 +407,7 @@ void InventoryPage::updateActions()
         reloadBtn_->setEnabled(!loading);
     if (detailBtn_)
         detailBtn_->setEnabled(!loading && canViewDetail);
+
     if (searchBtn_)
         searchBtn_->setEnabled(!loading);
     if (clearSearchBtn_)
@@ -469,4 +482,12 @@ void InventoryPage::onDetailClicked()
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->open();
         });
+}
+// 切换仅显示低库存产品
+void InventoryPage::onLowStockCheckBoxClicked(bool checked)
+{
+    currentFilter_.status = checked ? InventoryStatusFilter::lowStockOnly
+                                    : InventoryStatusFilter::All;
+    currentRequest_.page = 1;
+    reloadCurrentPage();
 }

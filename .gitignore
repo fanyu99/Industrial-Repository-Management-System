@@ -15,7 +15,6 @@
 *.lo
 *.la
 *.exp
-tests/
 WmsTests/
 Testing/
 # Compiled Object files
@@ -23,6 +22,13 @@ Testing/
 *.lo
 *.o
 *.obj
+
+# Agent / 工具缓存
+*.agent
+.agents/
+.qtcreator/
+.cache/
+
 
 # Precompiled Headers
 *.gch
@@ -32,6 +38,7 @@ Testing/
 # CMake
 # ============================================
 build/
+out/
 cmake-build-*/
 cmake-build-*/
 CMakeCache.txt
@@ -42,6 +49,7 @@ CMakeUserPresets.json
 compile_commands.json
 *.cmake
 !CMakeLists.txt
+*.exe.manifest
 
 # ============================================
 # Qt

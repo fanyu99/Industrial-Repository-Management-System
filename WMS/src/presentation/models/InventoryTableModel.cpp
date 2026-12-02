@@ -1,10 +1,25 @@
 #include "InventoryTableModel.h"
-
+#include <QPainter>
+#include <QPixmap>
 InventoryTableModel::InventoryTableModel(QObject* parent)
     : QAbstractTableModel(parent)
+    , lowStockIcon(QIcon(createDotPixmap(16, Qt::red)))
+    , normalBalanceIcon(QIcon(createDotPixmap(16, Qt::green)))
 {
 }
-
+// 创建图标
+QPixmap InventoryTableModel::createDotPixmap(int size, const QColor& color)
+{
+    QPixmap pix(size, size);
+    pix.fill(Qt::transparent);
+    QPainter painter(&pix);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QBrush(color));
+    int margin = size / 5;
+    painter.drawEllipse(margin, margin, size - 2 * margin, size - 2 * margin);
+    return pix;
+}
 // 返回行数
 int InventoryTableModel::rowCount(const QModelIndex& parent) const
 {
@@ -29,12 +44,26 @@ QVariant InventoryTableModel::data(const QModelIndex& index, int role) const
     if (index.row() < 0 || index.row() >= page_.items.size())
         return {};
     const InventoryBalanceListItemDto& item = page_.items[index.row()];
+    if (index.column() == 0) {
+        bool isLow = item.safetyStock >= item.currentInventory;
+        if (role == Qt::DecorationRole) {
+            return isLow ? lowStockIcon : normalBalanceIcon;
+        }
+        if (role == Qt::DisplayRole) {
+            return {};
+        }
+        if (role == Qt::ToolTipRole) {
+            return isLow ? QStringLiteral("低库存!") : QStringLiteral("库存正常");
+        }
+    }
     if (role == Qt::DisplayRole || role == Qt::EditRole) {
         switch (static_cast<Column>(index.column())) {
         case Column::ProductCodeColumn:
             return item.productCode;
         case Column::ProductNameColumn:
             return item.productName;
+        case Column::SafetyStockColumn:
+            return item.safetyStock;
         case Column::WarehouseCodeColumn:
             return item.warehouseCode;
         case Column::WarehouseNameColumn:
@@ -55,6 +84,8 @@ QVariant InventoryTableModel::headerData(int section, Qt::Orientation orientatio
 {
     if (orientation == Qt::Horizontal && role == Qt::DisplayRole) {
         switch (static_cast<Column>(section)) {
+        case Column::StatusColumn:
+            return QStringLiteral("状态");
         case Column::ProductCodeColumn:
             return QStringLiteral("物品编码");
         case Column::ProductNameColumn:
@@ -65,6 +96,8 @@ QVariant InventoryTableModel::headerData(int section, Qt::Orientation orientatio
             return QStringLiteral("仓库名称");
         case Column::CurrentInventoryColumn:
             return QStringLiteral("当前库存");
+        case Column::SafetyStockColumn:
+            return QStringLiteral("安全库存");
         case Column::UpdatedAtColumn:
             return QStringLiteral("更新时间");
         default:

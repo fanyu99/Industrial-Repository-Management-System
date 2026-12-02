@@ -2,10 +2,13 @@
 #include <QDateTime>
 #include <QString>
 // 流水类型
-enum class MovementType { Inbound = 0, Outbound, Adjust, Reversal, Transfer };
+enum class MovementType { Inbound = 0,
+    Outbound,
+    Adjust,
+    Reversal,
+    Transfer };
 // 库存余额列表项
-struct InventoryBalanceListItemDto
-{
+struct InventoryBalanceListItemDto {
     quint32 productId;
     QString productCode;
     QString productName;
@@ -13,17 +16,19 @@ struct InventoryBalanceListItemDto
     QString warehouseCode;
     QString warehouseName;
     int currentInventory; // 当前的库存数量
-    QDateTime updatedAt;  // 最近更新时间
+    int safetyStock; // 安全库存量
+    QDateTime updatedAt; // 最近更新时间
 };
+// 库存查询状态筛选
+enum class InventoryStatusFilter { All, lowStockOnly };
 // 库存余额查询筛选器
-struct InventoryBalanceFilter
-{
+struct InventoryBalanceFilter {
     QString productKeyword;
     std::optional<quint32> warehouseId; // 仓库id
+    InventoryStatusFilter status{InventoryStatusFilter::All};
 };
 // 库存流水列表项
-struct InventoryMovementListItemDto
-{
+struct InventoryMovementListItemDto {
     QString movementNo; // 流水号
     // 产品信息
     quint32 productId;
@@ -47,8 +52,7 @@ struct InventoryMovementListItemDto
     QDateTime createdAt; // 创建时间
 };
 // 流水查询:productId+warehouseId
-struct InventoryMovementQuery
-{
+struct InventoryMovementQuery {
     quint32 productId;
     quint32 warehouseId;
 };
