@@ -5,7 +5,13 @@ MasterDataService::MasterDataService(IMasterDataRepository& repository, SessionM
     , repository_(repository)
     , sessionManager_(sessionManager)
 {
-} // 设置当前用户
+}
+// 是否认证
+bool MasterDataService::isAuthenticated() const
+{
+    return sessionManager_.isAuthenticated();
+}
+// 设置当前用户
 void MasterDataService::setCurrentUser(const AuthenticatedUser& user)
 {
     sessionManager_.setCurrentUser(user);

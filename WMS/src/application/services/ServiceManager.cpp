@@ -7,19 +7,33 @@
 #include "MasterDataService.h"
 #include "OutboundService.h"
 #include "ProductService.h"
+#include "DatabaseExecutor.h"
 
 
 void ServiceManager::appendService ( ServiceType type )
 {
-	// TODO:待更改为对应的构造函数创建
 	switch (type) {
 	case ServiceType::Auth:
+		m_services.emplace_back ( m_factory.createAuthRepository () );
+		break;
 	case ServiceType::Audit:
+		m_services.emplace_back ( m_factory.createAuditLogRepository () );
+		break;
 	case ServiceType::Inbound:
+		m_services.emplace_back ( m_factory.createInboundRepository () );
+		break;
 	case ServiceType::Outbound:
+		m_services.emplace_back ( m_factory.createOutboundRepository () );
+		break;
 	case ServiceType::Product:
+		m_services.emplace_back ( m_factory.createProductRepository () );
+		break;
 	case ServiceType::MasterData:
+		m_services.emplace_back ( m_factory.createMasterDataRepository () );
+		break;	
 	case ServiceType::Inventory:
+		m_services.emplace_back ( m_factory.createInventoryRepository () );
+		break;
 	default:
 		break;
 	}

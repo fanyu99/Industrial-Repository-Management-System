@@ -18,6 +18,11 @@ AuditContext InboundService::buildAuditContext() const noexcept
     }
     return { user->userName, user->id };
 }
+// 是否认证
+bool InboundService::isAuthenticated() const
+{
+    return sessionManager_.isAuthenticated();
+}
 // 设置当前用户
 void InboundService::setCurrentUser(const AuthenticatedUser& user)
 {

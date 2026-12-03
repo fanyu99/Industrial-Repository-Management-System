@@ -8,6 +8,11 @@ ProductService::ProductService(IProductRepository& repository, SessionManager& s
     , QObject(parent)
 {
 }
+// 是否认证
+bool ProductService::isAuthenticated() const
+{
+    return sessionManager_.isAuthenticated();
+}
 // 校验权限
 bool ProductService::hasPermission(Permission permission) const noexcept
 {

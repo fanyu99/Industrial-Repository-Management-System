@@ -13,6 +13,12 @@ AuditLogService::AuditLogService(
 {
 }
 
+// 是否认证
+bool AuditLogService::isAuthenticated() const
+{
+    return sessionManager_.isAuthenticated();
+}
+
 // 设置当前用户
 void AuditLogService::setCurrentUser(const AuthenticatedUser& user)
 {

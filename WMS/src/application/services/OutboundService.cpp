@@ -19,6 +19,12 @@ AuditContext OutboundService::buildAuditContext() const noexcept
     return { user->userName, user->id };
 }
 
+// 是否认证
+bool OutboundService::isAuthenticated() const
+{
+    return sessionManager_.isAuthenticated();
+}
+
 // 获取当前的用户
 std::optional<AuthenticatedUser> OutboundService::currentUser() const noexcept
 {

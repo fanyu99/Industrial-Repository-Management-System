@@ -1,5 +1,6 @@
 #pragma once
 #include "IAuditLogRepository.h"
+#include "IService.h"
 #include "AuditLogDto.h"
 #include "PageDto.h"
 #include "Permission.h"
@@ -8,7 +9,7 @@
 #include <QString>
 
 // 审计日志服务:只读查询,负责权限边界与查询参数校验
-class AuditLogService : public QObject {
+class AuditLogService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit AuditLogService(
@@ -19,16 +20,18 @@ public:
 
     using PageCallback = IAuditLogRepository::PageCallback;
 
+    // 是否认证
+    [[nodiscard]] bool isAuthenticated() const override;
     // 设置当前用户
     void setCurrentUser(const AuthenticatedUser& user);
     // 清除当前用户
-    void clearCurrentUser();
+    void clearCurrentUser() override;
     // 获取当前的用户
-    std::optional<AuthenticatedUser> currentUser() const noexcept;
+    std::optional<AuthenticatedUser> currentUser() const noexcept override;
     // 检查是否有指定权限
-    [[nodiscard]] bool hasPermission(Permission permission) const noexcept;
+    [[nodiscard]] bool hasPermission(Permission permission) const noexcept override;
     // 校验是否有权限
-    [[nodiscard]] std::optional<AppError> authorize(Permission permission) const noexcept;
+    [[nodiscard]] std::optional<AppError> authorize(Permission permission) const noexcept override;
     // 校验分页请求是否合法
     [[nodiscard]] std::optional<AppError> validatePageRequest(const PageRequest& request) const noexcept;
     // 校验审计日志过滤器

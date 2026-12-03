@@ -13,6 +13,12 @@ InventoryService::InventoryService(
 {
 }
 
+// 是否认证
+bool InventoryService::isAuthenticated() const
+{
+    return sessionManager_.isAuthenticated();
+}
+
 // 设置当前用户
 void InventoryService::setCurrentUser(const AuthenticatedUser& user)
 {

@@ -1,5 +1,6 @@
 #pragma once
 #include "AppError.h"
+#include "IService.h"
 #include "AuthCredentialRecord.h"
 #include "IAuthRepository.h"
 #include "SessionManager.h"
@@ -10,7 +11,7 @@
 // 认证服务 AuthServices
 // 作为业务协调者,协调PasswordHasher校验密码,SessionManager管理会话,IAuthRepository(MySqlAuthRepository)拿取认证数据
 // 负责: 登录/登出/权限边界等
-class AuthService : public QObject {
+class AuthService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit AuthService(
@@ -24,10 +25,11 @@ public:
         QObject* owner,
         Callback callback); // 登录
     void logout(); // 登出
-    [[nodiscard]] bool isAuthenticated() const; // 是否认证
-    [[nodiscard]] std::optional<AuthenticatedUser> currentUser() const; // 当前的用户
-    [[nodiscard]] bool hasPermission(Permission permission) const noexcept; // 是否有权限
-    [[nodiscard]] std::optional<AppError> authorize(Permission permission) const; // 进行权限认证
+    [[nodiscard]] bool isAuthenticated() const override; // 是否认证
+    [[nodiscard]] std::optional<AuthenticatedUser> currentUser() const override; // 当前的用户
+    [[nodiscard]] bool hasPermission(Permission permission) const noexcept override; // 是否有权限
+    [[nodiscard]] std::optional<AppError> authorize(Permission permission) const override; // 进行权限认证
+    void clearCurrentUser() override; // 清除当前用户
     static AppError mapPasswordHashError(PasswordHashError error); // 映射密码哈希错误
     static AppError mapPasswordVerifyError(PasswordVerifyError error); // 映射密码校验错误
 private:

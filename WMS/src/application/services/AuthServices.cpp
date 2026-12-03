@@ -142,6 +142,11 @@ void AuthService::login(const QString& userName, const QString& password, QObjec
         });
 }
 // 登出
+void AuthService::clearCurrentUser()
+{
+    sessionManager_.clearCurrentUser();
+}
+
 void AuthService::logout()
 {
     sessionManager_.endSession();

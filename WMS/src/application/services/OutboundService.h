@@ -1,5 +1,6 @@
 #pragma once
 #include "AuditLogDto.h"
+#include "IService.h"
 #include "IOutboundRepository.h"
 #include "OutboundDto.h"
 #include "PageDto.h"
@@ -13,7 +14,7 @@ struct RequestToOutboundOrderResult {
     std::optional<AppError> error;
 };
 // 出库服务
-class OutboundService : public QObject {
+class OutboundService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit OutboundService(
@@ -24,18 +25,20 @@ public:
     using OperateCallback = IOutboundRepository::OperateCallback;
     using PageCallback = IOutboundRepository::PageCallback;
     using DetailCallback = IOutboundRepository::DetailCallback;
+    // 是否认证
+    [[nodiscard]] bool isAuthenticated() const override;
     // 设置当前用户
     void setCurrentUser(const AuthenticatedUser& user);
     // 清除当前用户
-    void clearCurrentUser();
+    void clearCurrentUser() override;
     // 获取当前的用户
-    std::optional<AuthenticatedUser> currentUser() const noexcept;
+    std::optional<AuthenticatedUser> currentUser() const noexcept override;
     // 构建审计上下文
     [[nodiscard]] AuditContext buildAuditContext() const noexcept;
     // 检查是否有指定权限
-    [[nodiscard]] bool hasPermission(Permission permission) const noexcept;
+    [[nodiscard]] bool hasPermission(Permission permission) const noexcept override;
     // 校验是否有权限
-    [[nodiscard]] std::optional<AppError> authorize(Permission permission) const noexcept;
+    [[nodiscard]] std::optional<AppError> authorize(Permission permission) const noexcept override;
     // 校验订单是否合法(用于创建订单之后)
     [[nodiscard]] static std::optional<AppError> validateCreateOutboundOrder(const OutboundOrder& order) noexcept;
     // 校验确认订单是否合法(用于确认订单之后)

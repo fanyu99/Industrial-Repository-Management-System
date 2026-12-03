@@ -19,6 +19,9 @@ qt_add_library(WmsInfrastructure STATIC
     repositories/MySqlOutboundRepository.h
     repositories/MySqlProductRepository.cpp
     repositories/MySqlProductRepository.h
+
+    repositories/MySqlRepositoryFactory.h
+    repositories/MySqlRepositoryFactory.cpp
 )
 
 target_include_directories(WmsInfrastructure PUBLIC

@@ -31,6 +31,7 @@ qt_add_library(WmsCore INTERFACE
     irepositories/IMasterDataRepository.h
     irepositories/IOutboundRepository.h
     irepositories/IProductRepository.h
+    irepositories/IRepositoryFactory.h
 )
 
 target_include_directories(WmsCore INTERFACE
