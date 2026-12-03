@@ -19,7 +19,7 @@ class InboundService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit InboundService(
-        std::unique_ptr<IInboundRepository> repository,
+        IInboundRepository* repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~InboundService() = default;

@@ -19,7 +19,7 @@ class OutboundService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit OutboundService(
-        std::unique_ptr<IOutboundRepository> repository,
+        IOutboundRepository* repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~OutboundService() = default;

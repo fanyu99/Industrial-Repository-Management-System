@@ -411,7 +411,7 @@ private slots:
         }
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(std::unique_ptr<MySqlMasterDataRepository>(masterDataRepo_), *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
 
         // Login as admin
         AuthenticatedUser admin;
@@ -1087,14 +1087,14 @@ private slots:
             QSKIP("Broken executor did not fail as expected");
         }
 
-        auto brokenRepo = std::make_unique<MySqlMasterDataRepository>(brokenExecutor);
+        auto* brokenRepo = new MySqlMasterDataRepository(brokenExecutor);
         SessionManager sessionMgr;
         AuthenticatedUser admin;
         admin.id = 1;
         admin.userName = QStringLiteral("Admin");
         admin.role = Role::Admin;
         sessionMgr.startSession(admin);
-        MasterDataService brokenService(std::move(brokenRepo), sessionMgr);
+        MasterDataService brokenService(brokenRepo, sessionMgr);
 
         InboundEditDialog dialog(InboundEditMode::Create);
         quint64 reloadId = dialog.beginWarehouseReload();
@@ -1708,7 +1708,7 @@ private slots:
         }
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(std::unique_ptr<MySqlMasterDataRepository>(masterDataRepo_), *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
 
         AuthenticatedUser admin;
         admin.id = 1;
@@ -2385,14 +2385,14 @@ private slots:
             QSKIP("Broken executor did not fail as expected");
         }
 
-        auto brokenRepo = std::make_unique<MySqlMasterDataRepository>(brokenExecutor);
+        auto* brokenRepo = new MySqlMasterDataRepository(brokenExecutor);
         SessionManager sessionMgr;
         AuthenticatedUser admin;
         admin.id = 1;
         admin.userName = QStringLiteral("Admin");
         admin.role = Role::Admin;
         sessionMgr.startSession(admin);
-        MasterDataService brokenService(std::move(brokenRepo), sessionMgr);
+        MasterDataService brokenService(brokenRepo, sessionMgr);
 
         OutboundEditDialog dialog(OutboundEditMode::Create);
         quint64 reloadId = dialog.beginWarehouseReload();

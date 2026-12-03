@@ -4,10 +4,10 @@
 #include <utility>
 
 AuditLogService::AuditLogService(
-    std::unique_ptr<IAuditLogRepository> repository,
+    IAuditLogRepository* repository,
     SessionManager& sessionManager,
     QObject* parent)
-    : repository_(std::move(repository))
+    : repository_(repository)
     , sessionManager_(sessionManager)
     , QObject(parent)
 {

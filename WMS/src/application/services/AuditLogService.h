@@ -14,7 +14,7 @@ class AuditLogService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit AuditLogService(
-        std::unique_ptr<IAuditLogRepository> repository,
+        IAuditLogRepository* repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~AuditLogService() = default;

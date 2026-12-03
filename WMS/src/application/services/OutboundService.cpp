@@ -3,9 +3,9 @@
 #include <QPointer>
 #include <optional>
 #include <utility>
-OutboundService::OutboundService(std::unique_ptr<IOutboundRepository> repository, SessionManager& sessionManager,
+OutboundService::OutboundService(IOutboundRepository* repository, SessionManager& sessionManager,
     QObject* parent)
-    : repository_(std::move(repository))
+    : repository_(repository)
     , sessionManager_(sessionManager)
     , QObject(parent)
 {

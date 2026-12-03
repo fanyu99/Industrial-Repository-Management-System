@@ -13,7 +13,7 @@ public:
     using UnitListCallback = IMasterDataRepository::UnitListCallback;
     using CategoryListCallback = IMasterDataRepository::CategoryListCallback;
     using WarehouseListCallback = IMasterDataRepository::WarehouseListCallback;
-    explicit MasterDataService(std::unique_ptr<IMasterDataRepository> repository, SessionManager& sessionManager, QObject* parent = nullptr);
+    explicit MasterDataService(IMasterDataRepository* repository, SessionManager& sessionManager, QObject* parent = nullptr);
     ~MasterDataService() = default;
     // 列出所有单位(是否活跃)
     void listUnits(QObject* owner, bool activeOnly, const UnitListCallback callback) const;

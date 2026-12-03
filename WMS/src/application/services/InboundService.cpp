@@ -3,9 +3,9 @@
 #include <QPointer>
 #include <optional>
 #include <utility>
-InboundService::InboundService(std::unique_ptr<IInboundRepository> repository, SessionManager& sessionManager,
+InboundService::InboundService(IInboundRepository* repository, SessionManager& sessionManager,
     QObject* parent)
-    : repository_(std::move(repository))
+    : repository_(repository)
     , sessionManager_(sessionManager)
     , QObject(parent)
 {

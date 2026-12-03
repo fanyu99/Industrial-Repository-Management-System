@@ -4,10 +4,10 @@
 #include <utility>
 
 AuthService::AuthService(
-    std::unique_ptr<IAuthRepository> repository,
+    IAuthRepository* repository,
     SessionManager& sessionManager,
     QObject* parent)
-    : repository_ { std::move(repository) }
+    : repository_ { repository }
     , sessionManager_ { sessionManager }
     , QObject(parent)
 {

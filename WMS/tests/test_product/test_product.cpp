@@ -92,7 +92,7 @@ private slots:
     void initTestCase()
     {
         repository_ = new FakeProductRepository();
-        service_ = new ProductService(std::unique_ptr<FakeProductRepository>(repository_), sessionManager_);
+        service_ = new ProductService(repository_, sessionManager_);
     }
 
     void cleanupTestCase()

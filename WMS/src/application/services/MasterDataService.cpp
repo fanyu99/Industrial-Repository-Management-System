@@ -1,9 +1,9 @@
 #include "MasterDataService.h"
 #include <QPointer>
 #include <utility>
-MasterDataService::MasterDataService(std::unique_ptr<IMasterDataRepository> repository, SessionManager& sessionManager, QObject* parent)
+MasterDataService::MasterDataService(IMasterDataRepository* repository, SessionManager& sessionManager, QObject* parent)
     : QObject(parent)
-    , repository_(std::move(repository))
+    , repository_(repository)
     , sessionManager_(sessionManager)
 {
 }

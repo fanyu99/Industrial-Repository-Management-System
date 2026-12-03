@@ -116,7 +116,7 @@ private slots:
 
 void TestAuthService::successfulLoginStartsSessionAndReturnsUser()
 {
-    auto repository = std::make_unique<FakeAuthRepositoryForTest>(makeCredential(QStringLiteral("alice")));
+    auto* repository = new FakeAuthRepositoryForTest(makeCredential(QStringLiteral("alice")));
     SessionManager sessionManager;
     AuthService service(std::move(repository), sessionManager);
 
@@ -135,7 +135,7 @@ void TestAuthService::successfulLoginStartsSessionAndReturnsUser()
 
 void TestAuthService::loginReturnsInvalidCredentialsWhenUserDoesNotExist()
 {
-    auto repository = std::make_unique<FakeAuthRepositoryForTest>(std::nullopt);
+    auto* repository = new FakeAuthRepositoryForTest(std::nullopt);
     SessionManager sessionManager;
     AuthService service(std::move(repository), sessionManager);
 
@@ -153,7 +153,7 @@ void TestAuthService::loginReturnsInvalidCredentialsWhenUserDoesNotExist()
 
 void TestAuthService::loginReturnsUserDisabledWhenUserIsDisabled()
 {
-    auto repository = std::make_unique<FakeAuthRepositoryForTest>(makeCredential(QStringLiteral("alice"), false));
+    auto* repository = new FakeAuthRepositoryForTest(makeCredential(QStringLiteral("alice"), false));
     SessionManager sessionManager;
     AuthService service(std::move(repository), sessionManager);
 
@@ -171,7 +171,7 @@ void TestAuthService::loginReturnsUserDisabledWhenUserIsDisabled()
 
 void TestAuthService::loginReturnsInvalidCredentialsWhenPasswordIsWrong()
 {
-    auto repository = std::make_unique<FakeAuthRepositoryForTest>(makeCredential(QStringLiteral("alice")));
+    auto* repository = new FakeAuthRepositoryForTest(makeCredential(QStringLiteral("alice")));
     SessionManager sessionManager;
     AuthService service(std::move(repository), sessionManager);
 
@@ -189,7 +189,7 @@ void TestAuthService::loginReturnsInvalidCredentialsWhenPasswordIsWrong()
 
 void TestAuthService::loginDoesNotInvokeCallbackOrStartSessionWhenOwnerIsDestroyed()
 {
-    auto repository = std::make_unique<FakeAuthRepositoryForTest>(std::make_optional(makeCredential(QStringLiteral("alice"))), true);
+    auto* repository = new FakeAuthRepositoryForTest(std::make_optional(makeCredential(QStringLiteral("alice"))), true);
     SessionManager sessionManager;
     AuthService service(std::move(repository), sessionManager);
 

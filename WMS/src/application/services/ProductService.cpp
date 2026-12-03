@@ -2,8 +2,8 @@
 #include "IProductRepository.h"
 #include <utility>
 
-ProductService::ProductService(std::unique_ptr<IProductRepository> repository, SessionManager& sessionManager, QObject* parent)
-    : repository_(std::move(repository))
+ProductService::ProductService(IProductRepository* repository, SessionManager& sessionManager, QObject* parent)
+    : repository_(repository)
     , sessionManager_(sessionManager)
     , QObject(parent)
 {

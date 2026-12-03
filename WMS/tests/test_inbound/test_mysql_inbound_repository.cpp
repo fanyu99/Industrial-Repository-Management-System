@@ -2493,7 +2493,7 @@ private slots:
 
     void boundary_RepositoryDoesNotCheckPermissions()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
         InboundService service(std::move(fakeRepoOwner), sessionMgr);
@@ -2513,7 +2513,7 @@ private slots:
 
     void boundary_ServiceValidatesBeforeRepositoryCall()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
         InboundService service(std::move(fakeRepoOwner), sessionMgr);
@@ -2539,7 +2539,7 @@ private slots:
 
     void boundary_ServiceAuthCheck_BeforeRepositoryCall()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
         InboundService service(std::move(fakeRepoOwner), sessionMgr);
@@ -2565,7 +2565,7 @@ private slots:
 
     void boundary_RepositoryError_PropagatedThroughService()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -2607,7 +2607,7 @@ private slots:
 
     void boundary_ServiceCallsRepositoryFindById_AndReceivesCorrectCallback()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -2655,7 +2655,7 @@ private slots:
 
     void boundary_ServiceCallsRepositoryFindByOrderNo_NotFound()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -2680,7 +2680,7 @@ private slots:
 
     void boundary_ServiceCallsRepositoryFindByOrderNo_Found()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -2715,7 +2715,7 @@ private slots:
 
     void boundary_ServiceDoesNotExposeDatabaseInternals()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -2743,7 +2743,7 @@ private slots:
 
     void boundary_RepositoryDoesNotValidateBusinessRules()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
 
         InboundOrder invalidOrder;
@@ -2779,7 +2779,7 @@ private slots:
 
     void integration_ServiceCreateDraft_ThenFindById_ReturnsCorrectOrder()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -2848,7 +2848,7 @@ private slots:
 
     void integration_ServiceCreateDraft_FindById_NotFound_ReturnsSuccessNoOrder()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -2873,7 +2873,7 @@ private slots:
 
     void integration_ServiceConfirmOrder_FindByIdAfterConfirm_StatusIsConfirmed()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -2950,7 +2950,7 @@ private slots:
 
     void integration_ServiceFindById_ErrorInjection_ReturnsError()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -2984,7 +2984,7 @@ private slots:
 
     void integration_ServiceConfirmOrder_AlreadyConfirmed_ReturnsError()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -3030,7 +3030,7 @@ private slots:
 
     void integration_ServiceConfirmOrder_NotFound_ReturnsError()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -3055,7 +3055,7 @@ private slots:
 
     void integration_ServiceFindById_OwnerDestroyed_NoCallback()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -3085,7 +3085,7 @@ private slots:
 
     void integration_ServiceFindById_DeferredCallback()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -3124,7 +3124,7 @@ private slots:
 
     void integration_ServiceFindById_MultiLineOrder_AllLinesReturned()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
@@ -3175,7 +3175,7 @@ private slots:
 
     void integration_ServiceFindById_ConfirmOrder_ThenCancel_FindByIdReturnsConfirmed()
     {
-        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepoOwner = new FakeInboundRepository();
         auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 

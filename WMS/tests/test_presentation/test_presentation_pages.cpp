@@ -322,8 +322,8 @@ private slots:
 
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(std::unique_ptr<MySqlMasterDataRepository>(masterDataRepo_), *sessionManager_, this);
-        productService_ = new ProductService(std::unique_ptr<FakeProductRepository>(repository_), *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
+        productService_ = new ProductService(repository_, *sessionManager_, this);
         tableModel_ = new ProductTableModel(this);
     }
 
@@ -1220,9 +1220,9 @@ private slots:
 
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(std::unique_ptr<MySqlMasterDataRepository>(masterDataRepo_), *sessionManager_, this);
-        productService_ = new ProductService(std::unique_ptr<FakeProductRepository>(productRepo_), *sessionManager_, this);
-        outboundService_ = new OutboundService(std::unique_ptr<FakeOutboundRepository>(repository_), *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
+        productService_ = new ProductService(productRepo_, *sessionManager_, this);
+        outboundService_ = new OutboundService(repository_, *sessionManager_, this);
         tableModel_ = new OutboundTableModel(this);
     }
 
@@ -1855,9 +1855,9 @@ private slots:
 
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(std::unique_ptr<MySqlMasterDataRepository>(masterDataRepo_), *sessionManager_, this);
-        productService_ = new ProductService(std::unique_ptr<FakeProductRepository>(productRepo_), *sessionManager_, this);
-        inboundService_ = new InboundService(std::unique_ptr<FakeInboundRepository>(repository_), *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
+        productService_ = new ProductService(productRepo_, *sessionManager_, this);
+        inboundService_ = new InboundService(repository_, *sessionManager_, this);
         tableModel_ = new InboundTableModel(this);
     }
 

@@ -6,25 +6,20 @@
 #include <QSplitter>
 #include <QVBoxLayout>
 #include "LoginPage.h"
+#include "ServiceManager.h"
 #include "ui_Mainwindow.h"
-Mainwindow::Mainwindow(MasterDataService *masterDataService_,
-                       AuthService *authService_,
-                       ProductService *productService_,
-                       InboundService *inboundService_,
-                       OutboundService *outboundService_,
-                       InventoryService *inventoryService_,
-                       AuditLogService *auditLogService_,
+Mainwindow::Mainwindow(ServiceManager &serviceManager,
                        const LoginConfig &loginConfig_,
                        QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
-    , authService(authService_)
-    , productService(productService_)
-    , inboundService(inboundService_)
-    , outboundService(outboundService_)
-    , masterDataService(masterDataService_)
-    , inventoryService(inventoryService_)
-    , auditLogService(auditLogService_)
+    , authService(serviceManager.getService<AuthService>(ServiceType::Auth))
+    , productService(serviceManager.getService<ProductService>(ServiceType::Product))
+    , inboundService(serviceManager.getService<InboundService>(ServiceType::Inbound))
+    , outboundService(serviceManager.getService<OutboundService>(ServiceType::Outbound))
+    , masterDataService(serviceManager.getService<MasterDataService>(ServiceType::MasterData))
+    , inventoryService(serviceManager.getService<InventoryService>(ServiceType::Inventory))
+    , auditLogService(serviceManager.getService<AuditLogService>(ServiceType::Audit))
     , loginConfig(loginConfig_)
 {
     ui->setupUi(this);
@@ -72,7 +67,7 @@ Mainwindow::Mainwindow(MasterDataService *masterDataService_,
     this->hide();
 
     // 弹出登录对话框（模态）
-    LoginPage loginDialog(authService_, loginConfig_, this);
+    LoginPage loginDialog(authService, loginConfig, this);
     if (loginDialog.exec() == QDialog::Accepted) {
         initializePages();
         this->show();

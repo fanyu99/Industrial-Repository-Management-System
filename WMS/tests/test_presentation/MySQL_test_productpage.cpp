@@ -159,11 +159,11 @@ int main(int argc, char* argv[])
     //    即: page 先于 service/tableModel 销毁; repository 先于 executor 销毁;
     //    executor 最后销毁,其析构会阻塞关闭数据库工作线程。
     DatabaseExecutor executor(config);
-    auto repository = std::make_unique<MySqlProductRepository>(executor);
-    auto masterDataRepo = std::make_unique<MySqlMasterDataRepository>(executor);
+    auto* repository = new MySqlProductRepository(executor);
+    auto* masterDataRepo = new MySqlMasterDataRepository(executor);
     SessionManager sessionManager;
     ProductTableModel tableModel;
-    MasterDataService masterDataService(std::move(masterDataRepo), sessionManager);
+    MasterDataService masterDataService(masterDataRepo, sessionManager);
     ProductService service(std::move(repository), sessionManager);
 
     // 以 Admin 身份开启会话(具备全部产品权限,使创建/编辑/启停按钮可用)

@@ -185,21 +185,21 @@ int main(int argc, char* argv[])
     //    container(及page) -> service -> productService -> masterDataService -> tableModel
     //    -> sessionManager -> masterDataRepo -> productRepo -> repository -> executor
     DatabaseExecutor executor(config);
-    auto repository = std::make_unique<MySqlInboundRepository>(executor);
-    auto productRepo = std::make_unique<MySqlProductRepository>(executor);
-    auto masterDataRepo = std::make_unique<MySqlMasterDataRepository>(executor);
+    auto* repository = new MySqlInboundRepository(executor);
+    auto* productRepo = new MySqlProductRepository(executor);
+    auto* masterDataRepo = new MySqlMasterDataRepository(executor);
     SessionManager sessionManager;
     InboundTableModel tableModel;
-    MasterDataService masterDataService(std::move(masterDataRepo), sessionManager);
-    ProductService productService(std::move(productRepo), sessionManager);
+    MasterDataService masterDataService(masterDataRepo, sessionManager);
+    ProductService productService(productRepo, sessionManager);
     InboundService service(std::move(repository), sessionManager);
 
     // 故障链路(用于“仓库加载失败 -> OK 保持禁用”校验): 错误端口,执行器必然启动失败。
     DatabaseConfig brokenConfig = config;
     brokenConfig.port = 3307; // 该端口通常无 MySQL 监听,连接会被拒绝
     DatabaseExecutor brokenExecutor(brokenConfig);
-    auto brokenMasterDataRepo = std::make_unique<MySqlMasterDataRepository>(brokenExecutor);
-    MasterDataService brokenMasterDataService(std::move(brokenMasterDataRepo), sessionManager);
+    auto* brokenMasterDataRepo = new MySqlMasterDataRepository(brokenExecutor);
+    MasterDataService brokenMasterDataService(brokenMasterDataRepo, sessionManager);
 
     // 以 Admin 身份开启会话(具备入库全部权限,使创建/确认按钮可用)
     {

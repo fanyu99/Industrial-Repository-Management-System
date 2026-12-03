@@ -16,6 +16,7 @@
 namespace Ui {
 class MainWindow;
 }
+class ServiceManager;
 constexpr int WINDOWHEIGHT = 600;
 constexpr int WINDOWWIDTH = 800;
 enum class PageIndex {
@@ -28,12 +29,8 @@ enum class PageIndex {
 class Mainwindow : public QMainWindow {
   Q_OBJECT
 public:
-  explicit Mainwindow(
-      MasterDataService *masterDataService_, AuthService *authService_,
-      ProductService *productService_, InboundService *inboundService_,
-      OutboundService *outboundService_, InventoryService *inventoryService_,
-      AuditLogService *auditLogService_, const LoginConfig &loginConfig_,
-      QWidget *parent = nullptr);
+  explicit Mainwindow(ServiceManager &serviceManager,
+                      const LoginConfig &loginConfig, QWidget *parent = nullptr);
 
   ~Mainwindow();
 

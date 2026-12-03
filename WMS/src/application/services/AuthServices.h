@@ -16,7 +16,7 @@ class AuthService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit AuthService(
-        std::unique_ptr<IAuthRepository> repository,
+        IAuthRepository* repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~AuthService() = default;

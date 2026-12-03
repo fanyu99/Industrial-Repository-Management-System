@@ -10,22 +10,21 @@
 class ServiceManager : public QObject {
   Q_OBJECT
 public:
-  using ServiceManagerPtr = std::unique_ptr<ServiceManager>;
-  static ServiceManager *instance();
-  static ServiceManager *initialize(SessionManager &session, DatabaseExecutor &executor);
+  ServiceManager(SessionManager &session, DatabaseExecutor &executor);
   ServiceManager(const ServiceManager &) = delete;
   ServiceManager &operator=(const ServiceManager &) = delete;
   ~ServiceManager() = default;
   // 获取Service（借用指针）
-  IService* getService ( ServiceType type )const ; 
-
+  IService* getService ( ServiceType type )const ;
+  template <typename T>
+  T* getService ( ServiceType type )const {
+    return dynamic_cast<T*> ( getService ( type ) );
+  }
 
 private:
-  ServiceManager(SessionManager &session, DatabaseExecutor &executor);
   // 添加Service
   void appendService(ServiceType type);
-  inline static ServiceManagerPtr m_instance{nullptr};
   SessionManager &m_session; // 会话
-  MySqlRepositoryFactory m_factory;
+  MySqlRepositoryFactory m_factory;    // 创建各个repository的工厂
   std::vector<ServicePtr> m_services; // 按照枚举排列
 };

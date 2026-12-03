@@ -59,7 +59,7 @@ private slots:
     void init()
     {
         repository_ = new FakeOutboundRepository();
-        service_ = new OutboundService(std::unique_ptr<FakeOutboundRepository>(repository_), sessionManager_);
+        service_ = new OutboundService(repository_, sessionManager_);
     }
 
     void cleanup()

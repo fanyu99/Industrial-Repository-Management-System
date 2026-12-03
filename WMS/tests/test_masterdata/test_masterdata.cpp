@@ -231,7 +231,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        MySqlMasterDataRepository repository(executor);
 
         QObject owner;
         bool callbackCalled = false;
@@ -243,7 +243,7 @@ private slots:
         QObject::connect(&watchdog, &QTimer::timeout, &loop, &QEventLoop::quit);
         watchdog.start(15000);
 
-        repository->listUnits(false, &owner, [&](const UnitListResult& result) {
+        repository.listUnits(false, &owner, [&](const UnitListResult& result) {
             callbackCalled = true;
             callbackResult = result;
             loop.quit();
@@ -268,7 +268,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        MySqlMasterDataRepository repository(executor);
 
         QObject owner;
         bool callbackCalled = false;
@@ -280,7 +280,7 @@ private slots:
         QObject::connect(&watchdog, &QTimer::timeout, &loop, &QEventLoop::quit);
         watchdog.start(15000);
 
-        repository->listUnits(true, &owner, [&](const UnitListResult& result) {
+        repository.listUnits(true, &owner, [&](const UnitListResult& result) {
             callbackCalled = true;
             callbackResult = result;
             loop.quit();
@@ -307,10 +307,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        MySqlMasterDataRepository repository(executor);
 
         bool callbackCalled = false;
-        repository->listUnits(false, nullptr, [&](const UnitListResult&) {
+        repository.listUnits(false, nullptr, [&](const UnitListResult&) {
             callbackCalled = true;
         });
 
@@ -328,10 +328,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        MySqlMasterDataRepository repository(executor);
 
         QObject owner;
-        repository->listUnits(false, &owner, nullptr);
+        repository.listUnits(false, &owner, nullptr);
         QVERIFY(true);
     }
 
@@ -350,7 +350,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        MySqlMasterDataRepository repository(executor);
 
         QObject owner;
         bool callbackCalled = false;
@@ -362,7 +362,7 @@ private slots:
         QObject::connect(&watchdog, &QTimer::timeout, &loop, &QEventLoop::quit);
         watchdog.start(15000);
 
-        repository->listCategories(false, &owner, [&](const CategoryListResult& result) {
+        repository.listCategories(false, &owner, [&](const CategoryListResult& result) {
             callbackCalled = true;
             callbackResult = result;
             loop.quit();
@@ -387,7 +387,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        MySqlMasterDataRepository repository(executor);
 
         QObject owner;
         bool callbackCalled = false;
@@ -399,7 +399,7 @@ private slots:
         QObject::connect(&watchdog, &QTimer::timeout, &loop, &QEventLoop::quit);
         watchdog.start(15000);
 
-        repository->listCategories(true, &owner, [&](const CategoryListResult& result) {
+        repository.listCategories(true, &owner, [&](const CategoryListResult& result) {
             callbackCalled = true;
             callbackResult = result;
             loop.quit();
@@ -426,10 +426,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        MySqlMasterDataRepository repository(executor);
 
         bool callbackCalled = false;
-        repository->listCategories(false, nullptr, [&](const CategoryListResult&) {
+        repository.listCategories(false, nullptr, [&](const CategoryListResult&) {
             callbackCalled = true;
         });
 
@@ -447,10 +447,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        MySqlMasterDataRepository repository(executor);
 
         QObject owner;
-        repository->listCategories(false, &owner, nullptr);
+        repository.listCategories(false, &owner, nullptr);
         QVERIFY(true);
     }
 
@@ -469,9 +469,9 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         QVERIFY(!sessionManager.isAuthenticated());
 
@@ -511,9 +511,9 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         QVERIFY(!sessionManager.isAuthenticated());
 
@@ -557,10 +557,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         QVERIFY(sessionManager.isAuthenticated());
 
@@ -599,10 +599,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         QVERIFY(sessionManager.isAuthenticated());
 
@@ -645,10 +645,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         bool callbackCalled = false;
         service.listUnits(nullptr, false, [&](const UnitListResult&) {
@@ -669,10 +669,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         QObject owner;
         service.listUnits(&owner, false, nullptr);
@@ -690,10 +690,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         bool callbackCalled = false;
         service.listCategories(nullptr, false, [&](const CategoryListResult&) {
@@ -714,10 +714,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         QObject owner;
         service.listCategories(&owner, false, nullptr);
@@ -738,10 +738,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Operator);
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         QVERIFY(service.hasPermission(Permission::ViewProducts));
     }
@@ -757,9 +757,9 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         auto error = service.authorize();
         QVERIFY(error.has_value());
@@ -778,10 +778,10 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        auto repository = std::make_unique<MySqlMasterDataRepository>(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
-        MasterDataService service(std::move(repository), sessionManager);
+        MasterDataService service(repository, sessionManager);
 
         auto error = service.authorize();
         QVERIFY(!error.has_value());

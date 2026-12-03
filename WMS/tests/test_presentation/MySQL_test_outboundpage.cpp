@@ -169,20 +169,20 @@ int main(int argc, char* argv[])
     } state;
 
     DatabaseExecutor executor(config);
-    auto repository = std::make_unique<MySqlOutboundRepository>(executor);
-    auto masterDataRepo = std::make_unique<MySqlMasterDataRepository>(executor);
+    auto* repository = new MySqlOutboundRepository(executor);
+    auto* masterDataRepo = new MySqlMasterDataRepository(executor);
     SessionManager sessionManager;
     OutboundTableModel tableModel;
-    MasterDataService masterDataService(std::move(masterDataRepo), sessionManager);
+    MasterDataService masterDataService(masterDataRepo, sessionManager);
     OutboundService service(std::move(repository), sessionManager);
-    auto productRepo = std::make_unique<MySqlProductRepository>(executor);
-    ProductService productService(std::move(productRepo), sessionManager);
+    auto* productRepo = new MySqlProductRepository(executor);
+    ProductService productService(productRepo, sessionManager);
 
     DatabaseConfig brokenConfig = config;
     brokenConfig.port = 3307;
     DatabaseExecutor brokenExecutor(brokenConfig);
-    auto brokenMasterDataRepo = std::make_unique<MySqlMasterDataRepository>(brokenExecutor);
-    MasterDataService brokenMasterDataService(std::move(brokenMasterDataRepo), sessionManager);
+    auto* brokenMasterDataRepo = new MySqlMasterDataRepository(brokenExecutor);
+    MasterDataService brokenMasterDataService(brokenMasterDataRepo, sessionManager);
 
     {
         AuthenticatedUser admin;

@@ -15,7 +15,7 @@ class ProductService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit ProductService(
-        std::unique_ptr<IProductRepository> repository,
+        IProductRepository* repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~ProductService() = default;

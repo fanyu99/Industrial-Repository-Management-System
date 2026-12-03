@@ -155,16 +155,16 @@ int main(int argc, char* argv[])
     } state;
 
     DatabaseExecutor executor(config);
-    auto authRepository = std::make_unique<MySqlAuthRepository>(executor);
+    auto* authRepository = new MySqlAuthRepository(executor);
     SessionManager sessionManager;
-    AuthService authService(std::move(authRepository), sessionManager);
+    AuthService authService(authRepository, sessionManager);
 
     DatabaseConfig brokenConfig = config;
     brokenConfig.port = 3307;
     DatabaseExecutor brokenExecutor(brokenConfig);
-    auto brokenAuthRepository = std::make_unique<MySqlAuthRepository>(brokenExecutor);
+    auto* brokenAuthRepository = new MySqlAuthRepository(brokenExecutor);
     SessionManager brokenSessionManager;
-    AuthService brokenAuthService(std::move(brokenAuthRepository), brokenSessionManager);
+    AuthService brokenAuthService(brokenAuthRepository, brokenSessionManager);
 
     LoginConfig loginConfig;
 

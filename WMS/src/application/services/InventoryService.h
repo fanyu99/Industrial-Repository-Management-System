@@ -14,7 +14,7 @@ class InventoryService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit InventoryService(
-        std::unique_ptr<IInventoryRepository> repository,
+        IInventoryRepository* repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~InventoryService() = default;
