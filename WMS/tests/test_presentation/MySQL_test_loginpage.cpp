@@ -43,6 +43,8 @@
 #include "SessionManager.h"
 
 #include <QApplication>
+#include <memory>
+#include <utility>
 #include <QEventLoop>
 #include <QFile>
 #include <QHBoxLayout>
@@ -153,16 +155,16 @@ int main(int argc, char* argv[])
     } state;
 
     DatabaseExecutor executor(config);
-    MySqlAuthRepository authRepository(executor);
+    auto authRepository = std::make_unique<MySqlAuthRepository>(executor);
     SessionManager sessionManager;
-    AuthService authService(authRepository, sessionManager);
+    AuthService authService(std::move(authRepository), sessionManager);
 
     DatabaseConfig brokenConfig = config;
     brokenConfig.port = 3307;
     DatabaseExecutor brokenExecutor(brokenConfig);
-    MySqlAuthRepository brokenAuthRepository(brokenExecutor);
+    auto brokenAuthRepository = std::make_unique<MySqlAuthRepository>(brokenExecutor);
     SessionManager brokenSessionManager;
-    AuthService brokenAuthService(brokenAuthRepository, brokenSessionManager);
+    AuthService brokenAuthService(std::move(brokenAuthRepository), brokenSessionManager);
 
     LoginConfig loginConfig;
 

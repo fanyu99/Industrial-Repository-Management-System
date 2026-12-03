@@ -11,6 +11,8 @@
 #include <QTest>
 #include <QTimer>
 #include <QUuid>
+#include <memory>
+#include <utility>
 
 #include "AppError.h"
 #include "AuthenticatedUser.h"
@@ -2491,9 +2493,10 @@ private slots:
 
     void boundary_RepositoryDoesNotCheckPermissions()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
-        InboundService service(fakeRepo, sessionMgr);
+        InboundService service(std::move(fakeRepoOwner), sessionMgr);
 
         QVERIFY2(service.hasPermission(Permission::ViewInboundOrders) == false,
             "未登录用户不应有ViewInboundOrders权限");
@@ -2502,17 +2505,18 @@ private slots:
         QVERIFY2(service.hasPermission(Permission::ConfirmInboundOrders) == false,
             "未登录用户不应有ConfirmInboundOrders权限");
 
-        QVERIFY2(fakeRepo.orders.isEmpty(), "Repository初始状态应为空");
-        QVERIFY2(!fakeRepo.lastListFilter.has_value(), "Repository不应有上次过滤条件");
-        QVERIFY2(!fakeRepo.lastCreateDraftOrder.has_value(), "Repository不应有上次创建订单");
-        QVERIFY2(!fakeRepo.lastConfirmOrderId.has_value(), "Repository不应有上次确认订单ID");
+        QVERIFY2(fakeRepo->orders.isEmpty(), "Repository初始状态应为空");
+        QVERIFY2(!fakeRepo->lastListFilter.has_value(), "Repository不应有上次过滤条件");
+        QVERIFY2(!fakeRepo->lastCreateDraftOrder.has_value(), "Repository不应有上次创建订单");
+        QVERIFY2(!fakeRepo->lastConfirmOrderId.has_value(), "Repository不应有上次确认订单ID");
     }
 
     void boundary_ServiceValidatesBeforeRepositoryCall()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
-        InboundService service(fakeRepo, sessionMgr);
+        InboundService service(std::move(fakeRepoOwner), sessionMgr);
 
         bool callbackCalled = false;
         InboundOperationResult result;
@@ -2530,14 +2534,15 @@ private slots:
         QVERIFY2(result.error.has_value(), "应有错误信息");
         QCOMPARE(result.error->code, AppErrorCode::NotAuthenticated);
 
-        QVERIFY2(!fakeRepo.lastConfirmOrderId.has_value(), "不应调用Repository");
+        QVERIFY2(!fakeRepo->lastConfirmOrderId.has_value(), "不应调用Repository");
     }
 
     void boundary_ServiceAuthCheck_BeforeRepositoryCall()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
-        InboundService service(fakeRepo, sessionMgr);
+        InboundService service(std::move(fakeRepoOwner), sessionMgr);
 
         bool callbackCalled = false;
         InboundOperationResult result;
@@ -2555,12 +2560,13 @@ private slots:
         QVERIFY2(result.error.has_value(), "应有错误信息");
         QCOMPARE(result.error->code, AppErrorCode::NotAuthenticated);
 
-        QVERIFY2(!fakeRepo.lastCreateDraftOrder.has_value(), "不应调用Repository");
+        QVERIFY2(!fakeRepo->lastCreateDraftOrder.has_value(), "不应调用Repository");
     }
 
     void boundary_RepositoryError_PropagatedThroughService()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         AuthenticatedUser user;
@@ -2570,14 +2576,14 @@ private slots:
         user.role = Role::Admin;
         sessionMgr.startSession(user);
 
-        InboundService service(fakeRepo, sessionMgr);
+        InboundService service(std::move(fakeRepoOwner), sessionMgr);
 
         AppError repoError {
             AppErrorCategory::Database,
             AppErrorCode::RepositoryFailure,
             QStringLiteral("仓库内部错误")
         };
-        fakeRepo.nextConfirmError = repoError;
+        fakeRepo->nextConfirmError = repoError;
 
         bool callbackCalled = false;
         InboundOperationResult result;
@@ -2601,7 +2607,8 @@ private slots:
 
     void boundary_ServiceCallsRepositoryFindById_AndReceivesCorrectCallback()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         InboundOrder order;
@@ -2622,20 +2629,20 @@ private slots:
         line.unitPrice = 100.0;
         order.lines.append(line);
 
-        fakeRepo.addOrder(order);
+        fakeRepo->addOrder(order);
 
         QObject owner;
         bool callbackCalled = false;
         InboundOperationResult callbackResult;
 
-        fakeRepo.deferFindById = true;
-        fakeRepo.findById(100, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->deferFindById = true;
+        fakeRepo->findById(100, &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
 
         QVERIFY2(!callbackCalled, "异步findById,回调不应立即被调用");
-        fakeRepo.completePendingFindByIdSuccess();
+        fakeRepo->completePendingFindByIdSuccess();
 
         QVERIFY2(callbackCalled, "回调必须被调用");
         QVERIFY2(callbackResult.success, "findById应成功");
@@ -2648,21 +2655,22 @@ private slots:
 
     void boundary_ServiceCallsRepositoryFindByOrderNo_NotFound()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         QObject owner;
         bool callbackCalled = false;
         InboundOperationResult callbackResult;
 
-        fakeRepo.deferFindByOrderNo = true;
-        fakeRepo.findByOrderNo(QStringLiteral("NONEXISTENT"), &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->deferFindByOrderNo = true;
+        fakeRepo->findByOrderNo(QStringLiteral("NONEXISTENT"), &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
 
         QVERIFY2(!callbackCalled, "异步findByOrderNo,回调不应立即被调用");
-        fakeRepo.completePendingFindByOrderNoSuccess();
+        fakeRepo->completePendingFindByOrderNoSuccess();
 
         QVERIFY2(callbackCalled, "回调必须被调用");
         QVERIFY2(callbackResult.success, "不存在的订单findByOrderNo应成功(无错误)");
@@ -2672,7 +2680,8 @@ private slots:
 
     void boundary_ServiceCallsRepositoryFindByOrderNo_Found()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         InboundOrder order;
@@ -2682,20 +2691,20 @@ private slots:
         order.warehouseId = 2;
         order.operatorId = 2;
         order.status = InboundOrderStatus::Confirmed;
-        fakeRepo.addOrder(order);
+        fakeRepo->addOrder(order);
 
         QObject owner;
         bool callbackCalled = false;
         InboundOperationResult callbackResult;
 
-        fakeRepo.deferFindByOrderNo = true;
-        fakeRepo.findByOrderNo(QStringLiteral("INB-20260808-000002"), &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->deferFindByOrderNo = true;
+        fakeRepo->findByOrderNo(QStringLiteral("INB-20260808-000002"), &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
 
         QVERIFY2(!callbackCalled, "异步findByOrderNo,回调不应立即被调用");
-        fakeRepo.completePendingFindByOrderNoSuccess();
+        fakeRepo->completePendingFindByOrderNoSuccess();
 
         QVERIFY2(callbackCalled, "回调必须被调用");
         QVERIFY2(callbackResult.success, "findByOrderNo应成功");
@@ -2706,7 +2715,8 @@ private slots:
 
     void boundary_ServiceDoesNotExposeDatabaseInternals()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         AuthenticatedUser user;
@@ -2716,7 +2726,7 @@ private slots:
         user.role = Role::Admin;
         sessionMgr.startSession(user);
 
-        InboundService service(fakeRepo, sessionMgr);
+        InboundService service(std::move(fakeRepoOwner), sessionMgr);
 
         QVERIFY2(service.hasPermission(Permission::ViewInboundOrders), "Admin应有ViewInboundOrders权限");
         QVERIFY2(service.hasPermission(Permission::CreateInboundOrders), "Admin应有CreateInboundOrders权限");
@@ -2733,7 +2743,8 @@ private slots:
 
     void boundary_RepositoryDoesNotValidateBusinessRules()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
 
         InboundOrder invalidOrder;
         invalidOrder.id = 0;
@@ -2749,7 +2760,7 @@ private slots:
         AuditContext auditContext;
         auditContext.operatorId = 1;
 
-        fakeRepo.createDraft(invalidOrder, auditContext, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->createDraft(invalidOrder, auditContext, &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
@@ -2768,7 +2779,8 @@ private slots:
 
     void integration_ServiceCreateDraft_ThenFindById_ReturnsCorrectOrder()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         AuthenticatedUser user;
@@ -2778,7 +2790,7 @@ private slots:
         user.role = Role::Admin;
         sessionMgr.startSession(user);
 
-        InboundService service(fakeRepo, sessionMgr);
+        InboundService service(std::move(fakeRepoOwner), sessionMgr);
 
         CreateInboundOrderRequest request;
         request.supplier = "Integration Test Supplier";
@@ -2812,16 +2824,16 @@ private slots:
         bool findCalled = false;
         InboundOperationResult findResult;
 
-        fakeRepo.deferFindById = true;
-        fakeRepo.findById(orderId, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->deferFindById = true;
+        fakeRepo->findById(orderId, &owner, [&](const InboundOperationResult& result) {
             findCalled = true;
             findResult = result;
         });
 
         QVERIFY2(!findCalled, "异步findById,回调不应立即被调用");
-        QVERIFY2(fakeRepo.hasPendingFindById(), "应有待处理的findById");
+        QVERIFY2(fakeRepo->hasPendingFindById(), "应有待处理的findById");
 
-        fakeRepo.completePendingFindByIdSuccess();
+        fakeRepo->completePendingFindByIdSuccess();
 
         QVERIFY2(findCalled, "findById回调必须被调用");
         QVERIFY2(findResult.success, "findById应成功");
@@ -2836,21 +2848,22 @@ private slots:
 
     void integration_ServiceCreateDraft_FindById_NotFound_ReturnsSuccessNoOrder()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         QObject owner;
         bool callbackCalled = false;
         InboundOperationResult callbackResult;
 
-        fakeRepo.deferFindById = true;
-        fakeRepo.findById(99999, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->deferFindById = true;
+        fakeRepo->findById(99999, &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
 
         QVERIFY2(!callbackCalled, "异步findById,回调不应立即被调用");
-        fakeRepo.completePendingFindByIdSuccess();
+        fakeRepo->completePendingFindByIdSuccess();
 
         QVERIFY2(callbackCalled, "回调必须被调用");
         QVERIFY2(callbackResult.success, "不存在的订单findById应成功(无错误)");
@@ -2860,7 +2873,8 @@ private slots:
 
     void integration_ServiceConfirmOrder_FindByIdAfterConfirm_StatusIsConfirmed()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         AuthenticatedUser user;
@@ -2870,7 +2884,7 @@ private slots:
         user.role = Role::Admin;
         sessionMgr.startSession(user);
 
-        InboundService service(fakeRepo, sessionMgr);
+        InboundService service(std::move(fakeRepoOwner), sessionMgr);
 
         CreateInboundOrderRequest request;
         request.supplier = "Confirm Test Supplier";
@@ -2918,14 +2932,14 @@ private slots:
         bool findCalled = false;
         InboundOperationResult findResult;
 
-        fakeRepo.deferFindById = true;
-        fakeRepo.findById(orderId, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->deferFindById = true;
+        fakeRepo->findById(orderId, &owner, [&](const InboundOperationResult& result) {
             findCalled = true;
             findResult = result;
         });
 
         QVERIFY2(!findCalled, "异步findById,回调不应立即被调用");
-        fakeRepo.completePendingFindByIdSuccess();
+        fakeRepo->completePendingFindByIdSuccess();
 
         QVERIFY2(findCalled, "findById回调必须被调用");
         QVERIFY2(findResult.success, "findById应成功");
@@ -2936,7 +2950,8 @@ private slots:
 
     void integration_ServiceFindById_ErrorInjection_ReturnsError()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         AppError injectedError {
@@ -2944,20 +2959,20 @@ private slots:
             AppErrorCode::DatabaseFailure,
             QStringLiteral("数据库连接中断")
         };
-        fakeRepo.nextFindError = injectedError;
+        fakeRepo->nextFindError = injectedError;
 
         QObject owner;
         bool callbackCalled = false;
         InboundOperationResult callbackResult;
 
-        fakeRepo.deferFindById = true;
-        fakeRepo.findById(1, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->deferFindById = true;
+        fakeRepo->findById(1, &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
 
         QVERIFY2(!callbackCalled, "异步findById,回调不应立即被调用");
-        fakeRepo.completePendingFindByIdSuccess();
+        fakeRepo->completePendingFindByIdSuccess();
 
         QVERIFY2(callbackCalled, "回调必须被调用");
         QVERIFY2(!callbackResult.success, "错误注入应返回失败");
@@ -2969,7 +2984,8 @@ private slots:
 
     void integration_ServiceConfirmOrder_AlreadyConfirmed_ReturnsError()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         InboundOrder order;
@@ -2991,7 +3007,7 @@ private slots:
         line.unitPrice = 100.0;
         order.lines.append(line);
 
-        fakeRepo.addOrder(order);
+        fakeRepo->addOrder(order);
 
         QObject owner;
         bool callbackCalled = false;
@@ -3000,7 +3016,7 @@ private slots:
         AuditContext auditContext;
         auditContext.operatorId = 1;
 
-        fakeRepo.confirmOrder(1, auditContext, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->confirmOrder(1, auditContext, &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
@@ -3014,7 +3030,8 @@ private slots:
 
     void integration_ServiceConfirmOrder_NotFound_ReturnsError()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         QObject owner;
@@ -3024,7 +3041,7 @@ private slots:
         AuditContext auditContext;
         auditContext.operatorId = 1;
 
-        fakeRepo.confirmOrder(99999, auditContext, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->confirmOrder(99999, auditContext, &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
@@ -3038,7 +3055,8 @@ private slots:
 
     void integration_ServiceFindById_OwnerDestroyed_NoCallback()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         InboundOrder order;
@@ -3048,26 +3066,27 @@ private slots:
         order.warehouseId = 1;
         order.operatorId = 1;
         order.status = InboundOrderStatus::Draft;
-        fakeRepo.addOrder(order);
+        fakeRepo->addOrder(order);
 
-        fakeRepo.deferFindById = true;
+        fakeRepo->deferFindById = true;
 
         bool callbackCalled = false;
         {
             QObject owner;
-            fakeRepo.findById(1, &owner, [&callbackCalled](const InboundOperationResult&) {
+            fakeRepo->findById(1, &owner, [&callbackCalled](const InboundOperationResult&) {
                 callbackCalled = true;
             });
         }
 
-        QVERIFY2(fakeRepo.hasPendingFindById(), "应有待处理的findById");
-        fakeRepo.completePendingFindByIdSuccess();
+        QVERIFY2(fakeRepo->hasPendingFindById(), "应有待处理的findById");
+        fakeRepo->completePendingFindByIdSuccess();
         QVERIFY2(!callbackCalled, "owner已销毁,回调不应被调用");
     }
 
     void integration_ServiceFindById_DeferredCallback()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         InboundOrder order;
@@ -3077,9 +3096,9 @@ private slots:
         order.warehouseId = 1;
         order.operatorId = 1;
         order.status = InboundOrderStatus::Draft;
-        fakeRepo.addOrder(order);
+        fakeRepo->addOrder(order);
 
-        fakeRepo.deferConfirmOrder = true;
+        fakeRepo->deferConfirmOrder = true;
 
         QObject owner;
         bool callbackCalled = false;
@@ -3088,15 +3107,15 @@ private slots:
         AuditContext auditContext;
         auditContext.operatorId = 1;
 
-        fakeRepo.confirmOrder(1, auditContext, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->confirmOrder(1, auditContext, &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
 
         QVERIFY2(!callbackCalled, "延迟确认时回调不应立即被调用");
-        QVERIFY2(fakeRepo.hasPendingConfirmOrder(), "应有待处理的确认");
+        QVERIFY2(fakeRepo->hasPendingConfirmOrder(), "应有待处理的确认");
 
-        fakeRepo.completePendingConfirmOrderSuccess();
+        fakeRepo->completePendingConfirmOrderSuccess();
 
         QVERIFY2(callbackCalled, "完成延迟确认后回调应被调用");
         QVERIFY2(callbackResult.success, "延迟确认应成功");
@@ -3105,7 +3124,8 @@ private slots:
 
     void integration_ServiceFindById_MultiLineOrder_AllLinesReturned()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         InboundOrder order;
@@ -3126,20 +3146,20 @@ private slots:
             order.lines.append(line);
         }
 
-        fakeRepo.addOrder(order);
+        fakeRepo->addOrder(order);
 
         QObject owner;
         bool callbackCalled = false;
         InboundOperationResult callbackResult;
 
-        fakeRepo.deferFindById = true;
-        fakeRepo.findById(1, &owner, [&](const InboundOperationResult& result) {
+        fakeRepo->deferFindById = true;
+        fakeRepo->findById(1, &owner, [&](const InboundOperationResult& result) {
             callbackCalled = true;
             callbackResult = result;
         });
 
         QVERIFY2(!callbackCalled, "异步findById,回调不应立即被调用");
-        fakeRepo.completePendingFindByIdSuccess();
+        fakeRepo->completePendingFindByIdSuccess();
 
         QVERIFY2(callbackCalled, "回调必须被调用");
         QVERIFY2(callbackResult.success, "findById应成功");
@@ -3155,7 +3175,8 @@ private slots:
 
     void integration_ServiceFindById_ConfirmOrder_ThenCancel_FindByIdReturnsConfirmed()
     {
-        FakeInboundRepository fakeRepo;
+        auto fakeRepoOwner = std::make_unique<FakeInboundRepository>();
+        auto* fakeRepo = fakeRepoOwner.get();
         SessionManager sessionMgr;
 
         InboundOrder order;
@@ -3173,7 +3194,7 @@ private slots:
         line.quantity = 10;
         line.unitPrice = 100.0;
         order.lines.append(line);
-        fakeRepo.addOrder(order);
+        fakeRepo->addOrder(order);
 
         AuditContext auditContext;
         auditContext.operatorId = 1;
@@ -3183,7 +3204,7 @@ private slots:
             bool callbackCalled = false;
             InboundOperationResult callbackResult;
 
-            fakeRepo.confirmOrder(1, auditContext, &owner, [&](const InboundOperationResult& result) {
+            fakeRepo->confirmOrder(1, auditContext, &owner, [&](const InboundOperationResult& result) {
                 callbackCalled = true;
                 callbackResult = result;
             });
@@ -3198,7 +3219,7 @@ private slots:
             bool callbackCalled = false;
             InboundOperationResult callbackResult;
 
-            fakeRepo.confirmOrder(1, auditContext, &owner, [&](const InboundOperationResult& result) {
+            fakeRepo->confirmOrder(1, auditContext, &owner, [&](const InboundOperationResult& result) {
                 callbackCalled = true;
                 callbackResult = result;
             });
@@ -3213,14 +3234,14 @@ private slots:
             bool callbackCalled = false;
             InboundOperationResult callbackResult;
 
-            fakeRepo.deferFindById = true;
-            fakeRepo.findById(1, &owner, [&](const InboundOperationResult& result) {
+            fakeRepo->deferFindById = true;
+            fakeRepo->findById(1, &owner, [&](const InboundOperationResult& result) {
                 callbackCalled = true;
                 callbackResult = result;
             });
 
             QVERIFY2(!callbackCalled, "异步findById,回调不应立即被调用");
-            fakeRepo.completePendingFindByIdSuccess();
+            fakeRepo->completePendingFindByIdSuccess();
 
             QVERIFY2(callbackCalled, "findById回调必须被调用");
             QVERIFY2(callbackResult.success, "findById应成功");

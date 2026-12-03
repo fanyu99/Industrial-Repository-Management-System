@@ -2,6 +2,8 @@
 #include <QPointer>
 #include <QtTest/QtTest>
 #include <optional>
+#include <memory>
+#include <utility>
 
 #include "AppError.h"
 #include "AuthenticatedUser.h"
@@ -18,7 +20,7 @@ class TestOutbound : public QObject {
     Q_OBJECT
 
 private:
-    FakeOutboundRepository repository_;
+    FakeOutboundRepository* repository_{nullptr};
     SessionManager sessionManager_;
     OutboundService* service_;
 
@@ -56,14 +58,15 @@ private:
 private slots:
     void init()
     {
-        repository_.clear();
-        service_ = new OutboundService(repository_, sessionManager_);
+        repository_ = new FakeOutboundRepository();
+        service_ = new OutboundService(std::unique_ptr<FakeOutboundRepository>(repository_), sessionManager_);
     }
 
     void cleanup()
     {
         delete service_;
         service_ = nullptr;
+        repository_ = nullptr;
         logout();
     }
 
@@ -284,11 +287,11 @@ private slots:
         QCOMPARE(order.lines[0].unitPrice, request.lines[0].unitPrice);
         QCOMPARE(order.lines[0].orderId, order.id);
 
-        QCOMPARE(repository_.orders.size(), 1);
-        QCOMPARE(repository_.orders[0].id, order.id);
+        QCOMPARE(repository_->orders.size(), 1);
+        QCOMPARE(repository_->orders[0].id, order.id);
 
-        QVERIFY(repository_.lastCreateDraftOrder.has_value());
-        const auto& rawOrder = repository_.lastCreateDraftOrder.value();
+        QVERIFY(repository_->lastCreateDraftOrder.has_value());
+        const auto& rawOrder = repository_->lastCreateDraftOrder.value();
         QCOMPARE(rawOrder.id, 0u);
         QVERIFY(rawOrder.orderNo.isEmpty());
         QCOMPARE(rawOrder.status, OutboundOrderStatus::Draft);
@@ -305,7 +308,7 @@ private slots:
     void createDraft_RepositoryReturnsSuccessButNoOrder()
     {
         authenticateUser();
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         bool callbackCalled = false;
         OutboundOperationResult result;
@@ -318,9 +321,9 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
-        repository_.completePendingCreateDraft(
+        repository_->completePendingCreateDraft(
             OutboundOperationResult { true, std::nullopt, std::nullopt });
 
         QVERIFY(callbackCalled);
@@ -332,7 +335,7 @@ private slots:
     void createDraft_RepositoryReturnsOrderWithWrongStatus()
     {
         authenticateUser();
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         bool callbackCalled = false;
         OutboundOperationResult result;
@@ -345,7 +348,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
         OutboundOrder badOrder;
         badOrder.id = 1;
@@ -356,7 +359,7 @@ private slots:
         badOrder.status = OutboundOrderStatus::Confirmed;
         badOrder.lines.append(OutboundOrderLine { 1, 1, 1, 10, 100.0 });
 
-        repository_.completePendingCreateDraft(
+        repository_->completePendingCreateDraft(
             OutboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(callbackCalled);
@@ -368,7 +371,7 @@ private slots:
     void createDraft_RepositoryReturnsOrderWithEmptyOrderNo()
     {
         authenticateUser();
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         bool callbackCalled = false;
         OutboundOperationResult result;
@@ -381,7 +384,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
         OutboundOrder badOrder;
         badOrder.id = 1;
@@ -392,7 +395,7 @@ private slots:
         badOrder.status = OutboundOrderStatus::Draft;
         badOrder.lines.append(OutboundOrderLine { 1, 1, 1, 10, 100.0 });
 
-        repository_.completePendingCreateDraft(
+        repository_->completePendingCreateDraft(
             OutboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(callbackCalled);
@@ -404,7 +407,7 @@ private slots:
     void createDraft_RepositoryReturnsOrderWithLineOrderIdMismatch()
     {
         authenticateUser();
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         bool callbackCalled = false;
         OutboundOperationResult result;
@@ -417,7 +420,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
         OutboundOrder badOrder;
         badOrder.id = 1;
@@ -434,7 +437,7 @@ private slots:
         line.unitPrice = 100.0;
         badOrder.lines.append(line);
 
-        repository_.completePendingCreateDraft(
+        repository_->completePendingCreateDraft(
             OutboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(callbackCalled);
@@ -537,7 +540,7 @@ private slots:
         const quint32 orderId = createResult.order.value().id;
 
         // 为出库明细设置库存(必须足够,否则确认会因库存不足而失败)
-        repository_.setStock(1, 1, 100);
+        repository_->setStock(1, 1, 100);
 
         logout();
         AuthenticatedUser confirmer;
@@ -569,10 +572,10 @@ private slots:
         QVERIFY(confirmedOrder.confirmedAt.has_value());
         QCOMPARE(confirmedOrder.operatorId, 2u);
 
-        QVERIFY(repository_.lastConfirmOrderId.has_value());
-        QCOMPARE(repository_.lastConfirmOrderId.value(), orderId);
-        QVERIFY(repository_.lastConfirmOperatorId.has_value());
-        QCOMPARE(repository_.lastConfirmOperatorId.value(), 2u);
+        QVERIFY(repository_->lastConfirmOrderId.has_value());
+        QCOMPARE(repository_->lastConfirmOrderId.value(), orderId);
+        QVERIFY(repository_->lastConfirmOperatorId.has_value());
+        QCOMPARE(repository_->lastConfirmOperatorId.value(), 2u);
     }
 
     // ========== confirmOrder 库存扣减测试(核心:条件更新/affectedRows==0三种含义) ==========
@@ -600,7 +603,7 @@ private slots:
         const quint32 orderId = createResult.order.value().id;
 
         // 设置库存仅10,但需要50 → 库存不足
-        repository_.setStock(1, 1, 10);
+        repository_->setStock(1, 1, 10);
 
         bool confirmCallbackCalled = false;
         OutboundOperationResult confirmResult;
@@ -621,7 +624,7 @@ private slots:
         QVERIFY(!confirmResult.order.has_value());
 
         // 订单状态应保持Draft(事务回滚)
-        QCOMPARE(repository_.orders[0].status, OutboundOrderStatus::Draft);
+        QCOMPARE(repository_->orders[0].status, OutboundOrderStatus::Draft);
     }
 
     void confirm_NoStockRecord_ReturnsInsufficientStock()
@@ -687,7 +690,7 @@ private slots:
         const quint32 orderId = createResult.order.value().id;
 
         // 设置足够的库存
-        repository_.setStock(1, 1, 100);
+        repository_->setStock(1, 1, 100);
 
         // 第一次确认(成功)
         OutboundOperationResult firstConfirmResult;
@@ -762,8 +765,8 @@ private slots:
         const quint32 orderId = createResult.order.value().id;
 
         // 设置两个产品的库存都充足
-        repository_.setStock(1, 1, 100);
-        repository_.setStock(2, 1, 100);
+        repository_->setStock(1, 1, 100);
+        repository_->setStock(2, 1, 100);
 
         bool confirmCallbackCalled = false;
         OutboundOperationResult confirmResult;
@@ -782,8 +785,8 @@ private slots:
         QCOMPARE(confirmResult.order.value().status, OutboundOrderStatus::Confirmed);
 
         // 验证两个产品库存都扣减了
-        QCOMPARE(repository_.getStock(1, 1), 90);
-        QCOMPARE(repository_.getStock(2, 1), 80);
+        QCOMPARE(repository_->getStock(1, 1), 90);
+        QCOMPARE(repository_->getStock(2, 1), 80);
     }
 
     void confirm_MultiLines_OneInsufficient_AllRolledBack()
@@ -823,8 +826,8 @@ private slots:
         const quint32 orderId = createResult.order.value().id;
 
         // 产品1库存充足,产品2库存不足
-        repository_.setStock(1, 1, 100);
-        repository_.setStock(2, 1, 10);
+        repository_->setStock(1, 1, 100);
+        repository_->setStock(2, 1, 10);
 
         bool confirmCallbackCalled = false;
         OutboundOperationResult confirmResult;
@@ -844,11 +847,11 @@ private slots:
         QCOMPARE(confirmResult.error->code, AppErrorCode::InsufficientStock);
 
         // 订单状态应保持Draft(事务回滚)
-        QCOMPARE(repository_.orders[0].status, OutboundOrderStatus::Draft);
+        QCOMPARE(repository_->orders[0].status, OutboundOrderStatus::Draft);
 
         // 产品1的库存不应被扣减(MVP不支持部分出库)
-        QCOMPARE(repository_.getStock(1, 1), 100);
-        QCOMPARE(repository_.getStock(2, 1), 10);
+        QCOMPARE(repository_->getStock(1, 1), 100);
+        QCOMPARE(repository_->getStock(2, 1), 10);
     }
 
     void confirm_SameProductMultiLines_TotalExceedsStock_AllRolledBackAndStockNonNegative()
@@ -888,7 +891,7 @@ private slots:
         const quint32 orderId = createResult.order.value().id;
 
         // 库存仅4,两行各需3,合计6>4,应整体回滚
-        repository_.setStock(1, 1, 4);
+        repository_->setStock(1, 1, 4);
 
         bool confirmCallbackCalled = false;
         OutboundOperationResult confirmResult;
@@ -908,10 +911,10 @@ private slots:
         QCOMPARE(confirmResult.error->code, AppErrorCode::InsufficientStock);
 
         // 订单状态应保持Draft(事务回滚)
-        QCOMPARE(repository_.orders[0].status, OutboundOrderStatus::Draft);
+        QCOMPARE(repository_->orders[0].status, OutboundOrderStatus::Draft);
 
         // 库存不变(不落任何扣减),不应为负
-        QCOMPARE(repository_.getStock(1, 1), 4);
+        QCOMPARE(repository_->getStock(1, 1), 4);
     }
 
     // ========== confirmOrder 防御能力测试 ==========
@@ -935,7 +938,7 @@ private slots:
         QVERIFY(createCallbackCalled);
         const quint32 orderId = createResult.order.value().id;
 
-        repository_.deferConfirmOrder = true;
+        repository_->deferConfirmOrder = true;
 
         bool confirmCallbackCalled = false;
         OutboundOperationResult confirmResult;
@@ -948,9 +951,9 @@ private slots:
                 confirmResult = res;
             });
 
-        QVERIFY(repository_.hasPendingConfirmOrder());
+        QVERIFY(repository_->hasPendingConfirmOrder());
 
-        repository_.completePendingConfirmOrder(
+        repository_->completePendingConfirmOrder(
             OutboundOperationResult { true, std::nullopt, std::nullopt });
 
         QVERIFY(confirmCallbackCalled);
@@ -978,7 +981,7 @@ private slots:
         QVERIFY(createCallbackCalled);
         const quint32 orderId = createResult.order.value().id;
 
-        repository_.deferConfirmOrder = true;
+        repository_->deferConfirmOrder = true;
 
         bool confirmCallbackCalled = false;
         OutboundOperationResult confirmResult;
@@ -991,7 +994,7 @@ private slots:
                 confirmResult = res;
             });
 
-        QVERIFY(repository_.hasPendingConfirmOrder());
+        QVERIFY(repository_->hasPendingConfirmOrder());
 
         OutboundOrder badOrder;
         badOrder.id = orderId;
@@ -1003,7 +1006,7 @@ private slots:
         badOrder.confirmedAt = QDateTime::currentDateTime();
         badOrder.lines.append(OutboundOrderLine { 1, orderId, 1, 10, 100.0 });
 
-        repository_.completePendingConfirmOrder(
+        repository_->completePendingConfirmOrder(
             OutboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(confirmCallbackCalled);
@@ -1031,7 +1034,7 @@ private slots:
         QVERIFY(createCallbackCalled);
         const quint32 orderId = createResult.order.value().id;
 
-        repository_.deferConfirmOrder = true;
+        repository_->deferConfirmOrder = true;
 
         bool confirmCallbackCalled = false;
         OutboundOperationResult confirmResult;
@@ -1044,7 +1047,7 @@ private slots:
                 confirmResult = res;
             });
 
-        QVERIFY(repository_.hasPendingConfirmOrder());
+        QVERIFY(repository_->hasPendingConfirmOrder());
 
         OutboundOrder badOrder;
         badOrder.id = orderId;
@@ -1056,7 +1059,7 @@ private slots:
         badOrder.confirmedAt = std::nullopt;
         badOrder.lines.append(OutboundOrderLine { 1, orderId, 1, 10, 100.0 });
 
-        repository_.completePendingConfirmOrder(
+        repository_->completePendingConfirmOrder(
             OutboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(confirmCallbackCalled);
@@ -1142,7 +1145,7 @@ private slots:
             QVERIFY(callbackCalled);
         }
 
-        QCOMPARE(repository_.orders.size(), 3);
+        QCOMPARE(repository_->orders.size(), 3);
 
         bool callbackCalled = false;
         OutboundPageResult result;
@@ -1180,7 +1183,7 @@ private slots:
 
         bool callbackCalled = false;
 
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         service_->createDraft(
             createValidRequest(),
@@ -1189,11 +1192,11 @@ private slots:
                 callbackCalled = true;
             });
 
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
         delete tempOwner;
 
-        repository_.completePendingCreateDraftSuccess();
+        repository_->completePendingCreateDraftSuccess();
 
         QVERIFY(!callbackCalled);
     }

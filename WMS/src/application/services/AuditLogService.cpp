@@ -4,10 +4,10 @@
 #include <utility>
 
 AuditLogService::AuditLogService(
-    IAuditLogRepository& repository,
+    std::unique_ptr<IAuditLogRepository> repository,
     SessionManager& sessionManager,
     QObject* parent)
-    : repository_(repository)
+    : repository_(std::move(repository))
     , sessionManager_(sessionManager)
     , QObject(parent)
 {
@@ -117,7 +117,7 @@ void AuditLogService::listAuditLogs(
     }
 
     // 查询并回调
-    repository_.listAuditLogs(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const AuditLogPageResult& result) {
+    repository_->listAuditLogs(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const AuditLogPageResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {

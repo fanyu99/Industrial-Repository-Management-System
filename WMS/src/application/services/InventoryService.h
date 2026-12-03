@@ -6,6 +6,7 @@
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <memory>
 #include <QString>
 
 // 库存服务
@@ -13,7 +14,7 @@ class InventoryService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit InventoryService(
-        IInventoryRepository& repository,
+        std::unique_ptr<IInventoryRepository> repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~InventoryService() = default;
@@ -54,6 +55,6 @@ public:
         MovementPageCallback callback);
 
 private:
-    IInventoryRepository& repository_;
+    std::unique_ptr<IInventoryRepository> repository_;
     SessionManager& sessionManager_;
 };

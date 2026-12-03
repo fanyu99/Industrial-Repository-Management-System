@@ -6,6 +6,8 @@
 #include <QTimer>
 #include <QtTest/QTest>
 #include <optional>
+#include <memory>
+#include <utility>
 
 namespace {
 AuthCredentialRecord makeCredential(const QString& userName, bool active = true)
@@ -114,9 +116,9 @@ private slots:
 
 void TestAuthService::successfulLoginStartsSessionAndReturnsUser()
 {
-    FakeAuthRepositoryForTest repository(makeCredential(QStringLiteral("alice")));
+    auto repository = std::make_unique<FakeAuthRepositoryForTest>(makeCredential(QStringLiteral("alice")));
     SessionManager sessionManager;
-    AuthService service(repository, sessionManager);
+    AuthService service(std::move(repository), sessionManager);
 
     std::optional<LoginResult> result;
     service.login(QStringLiteral("alice"), QStringLiteral("secret123"), &service, [&result](const LoginResult& loginResult) {
@@ -133,9 +135,9 @@ void TestAuthService::successfulLoginStartsSessionAndReturnsUser()
 
 void TestAuthService::loginReturnsInvalidCredentialsWhenUserDoesNotExist()
 {
-    FakeAuthRepositoryForTest repository(std::nullopt);
+    auto repository = std::make_unique<FakeAuthRepositoryForTest>(std::nullopt);
     SessionManager sessionManager;
-    AuthService service(repository, sessionManager);
+    AuthService service(std::move(repository), sessionManager);
 
     std::optional<LoginResult> result;
     service.login(QStringLiteral("ghost"), QStringLiteral("secret123"), &service, [&result](const LoginResult& loginResult) {
@@ -151,9 +153,9 @@ void TestAuthService::loginReturnsInvalidCredentialsWhenUserDoesNotExist()
 
 void TestAuthService::loginReturnsUserDisabledWhenUserIsDisabled()
 {
-    FakeAuthRepositoryForTest repository(makeCredential(QStringLiteral("alice"), false));
+    auto repository = std::make_unique<FakeAuthRepositoryForTest>(makeCredential(QStringLiteral("alice"), false));
     SessionManager sessionManager;
-    AuthService service(repository, sessionManager);
+    AuthService service(std::move(repository), sessionManager);
 
     std::optional<LoginResult> result;
     service.login(QStringLiteral("alice"), QStringLiteral("secret123"), &service, [&result](const LoginResult& loginResult) {
@@ -169,9 +171,9 @@ void TestAuthService::loginReturnsUserDisabledWhenUserIsDisabled()
 
 void TestAuthService::loginReturnsInvalidCredentialsWhenPasswordIsWrong()
 {
-    FakeAuthRepositoryForTest repository(makeCredential(QStringLiteral("alice")));
+    auto repository = std::make_unique<FakeAuthRepositoryForTest>(makeCredential(QStringLiteral("alice")));
     SessionManager sessionManager;
-    AuthService service(repository, sessionManager);
+    AuthService service(std::move(repository), sessionManager);
 
     std::optional<LoginResult> result;
     service.login(QStringLiteral("alice"), QStringLiteral("wrong-password"), &service, [&result](const LoginResult& loginResult) {
@@ -187,9 +189,9 @@ void TestAuthService::loginReturnsInvalidCredentialsWhenPasswordIsWrong()
 
 void TestAuthService::loginDoesNotInvokeCallbackOrStartSessionWhenOwnerIsDestroyed()
 {
-    FakeAuthRepositoryForTest repository(std::make_optional(makeCredential(QStringLiteral("alice"))), true);
+    auto repository = std::make_unique<FakeAuthRepositoryForTest>(std::make_optional(makeCredential(QStringLiteral("alice"))), true);
     SessionManager sessionManager;
-    AuthService service(repository, sessionManager);
+    AuthService service(std::move(repository), sessionManager);
 
     auto* owner = new QObject;
     std::optional<LoginResult> result;

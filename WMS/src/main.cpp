@@ -15,6 +15,8 @@
 #include <QDebug>
 #include <QFile>
 #include <QPointer>
+#include <memory>
+#include <utility>
 int main(int argc, char *argv[]) {
   QApplication app(argc, argv);
   // ConfigPath
@@ -47,25 +49,25 @@ int main(int argc, char *argv[]) {
   DatabaseExecutor databaseExecutor(databaseConfig);
 
   // Repository / SessionManager / Service
-  MySqlInboundRepository inboundRepository(databaseExecutor);
-  MySqlOutboundRepository outboundRepository(databaseExecutor);
-  MySqlProductRepository productRepository(databaseExecutor);
-  MySqlAuthRepository authRepository(databaseExecutor);
-  MySqlMasterDataRepository masterdataRepository(databaseExecutor);
-  MySqlInventoryRepository inventoryRepository(databaseExecutor);
-  MySqlAuditLogRepository auditLogRepository(databaseExecutor);
+  auto inboundRepository = std::make_unique<MySqlInboundRepository>(databaseExecutor);
+  auto outboundRepository = std::make_unique<MySqlOutboundRepository>(databaseExecutor);
+  auto productRepository = std::make_unique<MySqlProductRepository>(databaseExecutor);
+  auto authRepository = std::make_unique<MySqlAuthRepository>(databaseExecutor);
+  auto masterdataRepository = std::make_unique<MySqlMasterDataRepository>(databaseExecutor);
+  auto inventoryRepository = std::make_unique<MySqlInventoryRepository>(databaseExecutor);
+  auto auditLogRepository = std::make_unique<MySqlAuditLogRepository>(databaseExecutor);
 
   // SessionManager
   SessionManager sessionManager;
 
   // Service
-  MasterDataService masterdataService(masterdataRepository, sessionManager);
-  AuthService authService(authRepository, sessionManager);
-  ProductService productService(productRepository, sessionManager);
-  InboundService inboundService(inboundRepository, sessionManager);
-  OutboundService outboundService(outboundRepository, sessionManager);
-  InventoryService inventoryService(inventoryRepository, sessionManager);
-  AuditLogService auditLogService(auditLogRepository, sessionManager);
+  MasterDataService masterdataService(std::move(masterdataRepository), sessionManager);
+  AuthService authService(std::move(authRepository), sessionManager);
+  ProductService productService(std::move(productRepository), sessionManager);
+  InboundService inboundService(std::move(inboundRepository), sessionManager);
+  OutboundService outboundService(std::move(outboundRepository), sessionManager);
+  InventoryService inventoryService(std::move(inventoryRepository), sessionManager);
+  AuditLogService auditLogService(std::move(auditLogRepository), sessionManager);
 
   // Mainwindow
   QPointer<Mainwindow> window;

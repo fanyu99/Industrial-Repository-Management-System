@@ -12,7 +12,7 @@ class ServiceManager : public QObject {
 public:
   using ServiceManagerPtr = std::unique_ptr<ServiceManager>;
   static ServiceManager *instance();
-  static ServiceManager *initialize(SessionManager *session);
+  static ServiceManager *initialize(SessionManager &session, DatabaseExecutor &executor);
   ServiceManager(const ServiceManager &) = delete;
   ServiceManager &operator=(const ServiceManager &) = delete;
   ~ServiceManager() = default;
@@ -21,11 +21,11 @@ public:
 
 
 private:
-  ServiceManager() = default;
+  ServiceManager(SessionManager &session, DatabaseExecutor &executor);
   // 添加Service
   void appendService(ServiceType type);
   inline static ServiceManagerPtr m_instance{nullptr};
-  std::vector<ServicePtr> m_services; // 按照枚举排列
-  SessionManager *m_session{nullptr}; // 会话	，借用指针
+  SessionManager &m_session; // 会话
   MySqlRepositoryFactory m_factory;
+  std::vector<ServicePtr> m_services; // 按照枚举排列
 };

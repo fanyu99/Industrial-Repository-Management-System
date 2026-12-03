@@ -6,6 +6,7 @@
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <memory>
 #include <QString>
 
 // 审计日志服务:只读查询,负责权限边界与查询参数校验
@@ -13,7 +14,7 @@ class AuditLogService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit AuditLogService(
-        IAuditLogRepository& repository,
+        std::unique_ptr<IAuditLogRepository> repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~AuditLogService() = default;
@@ -44,6 +45,6 @@ public:
         PageCallback callback);
 
 private:
-    IAuditLogRepository& repository_;
+    std::unique_ptr<IAuditLogRepository> repository_;
     SessionManager& sessionManager_;
 };

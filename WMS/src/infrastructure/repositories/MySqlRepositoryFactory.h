@@ -1,6 +1,7 @@
 #pragma once
 #include "IRepositoryFactory.h"
 #include "DatabaseExecutor.h"
+// 工厂
 class MySqlRepositoryFactory : public IRepositoryFactory {
 public:
 	MySqlRepositoryFactory ( DatabaseExecutor& dbExecutor );

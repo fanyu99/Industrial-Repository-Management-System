@@ -4,10 +4,10 @@
 #include <utility>
 
 InventoryService::InventoryService(
-    IInventoryRepository& repository,
+    std::unique_ptr<IInventoryRepository> repository,
     SessionManager& sessionManager,
     QObject* parent)
-    : repository_(repository)
+    : repository_(std::move(repository))
     , sessionManager_(sessionManager)
     , QObject(parent)
 {
@@ -137,7 +137,7 @@ void InventoryService::listBalances(
     }
 
     // 查询并回调
-    repository_.listBalances(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const BalancePageResult& result) {
+    repository_->listBalances(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const BalancePageResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
@@ -188,7 +188,7 @@ void InventoryService::listMovements(
     }
 
     // 查询并回调
-    repository_.listMovements(query, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const MovementPageResult& result) {
+    repository_->listMovements(query, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const MovementPageResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {

@@ -7,6 +7,7 @@
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <memory>
 #include <QString>
 // 创建入库订单请求转换为入库订单结果
 struct RequestToOrderResult {
@@ -18,7 +19,7 @@ class InboundService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit InboundService(
-        IInboundRepository& repository,
+        std::unique_ptr<IInboundRepository> repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~InboundService() = default;
@@ -76,6 +77,6 @@ public:
 
 private:
     RequestToOrderResult requestToOrder(const CreateInboundOrderRequest& request) const noexcept;
-    IInboundRepository& repository_;
+    std::unique_ptr<IInboundRepository> repository_;
     SessionManager& sessionManager_;
 };

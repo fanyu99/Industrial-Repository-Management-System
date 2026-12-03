@@ -6,6 +6,7 @@
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <memory>
 #include <QPointer>
 #include <optional>
 
@@ -14,7 +15,7 @@ class ProductService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit ProductService(
-        IProductRepository& repository,
+        std::unique_ptr<IProductRepository> repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~ProductService() = default;
@@ -71,6 +72,6 @@ public:
         ActiveCallback callback);
 
 private:
-    IProductRepository& repository_;
+    std::unique_ptr<IProductRepository> repository_;
     SessionManager& sessionManager_;
 };

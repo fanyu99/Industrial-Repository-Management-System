@@ -28,6 +28,8 @@
 #include <QTextEdit>
 #include <QTimer>
 #include <QtTest/QTest>
+#include <memory>
+#include <utility>
 
 class TestProductEditDialog : public QObject {
     Q_OBJECT
@@ -409,7 +411,7 @@ private slots:
         }
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(*masterDataRepo_, *sessionManager_, this);
+        masterDataService_ = new MasterDataService(std::unique_ptr<MySqlMasterDataRepository>(masterDataRepo_), *sessionManager_, this);
 
         // Login as admin
         AuthenticatedUser admin;
@@ -422,9 +424,10 @@ private slots:
 
     void cleanupTestCase()
     {
+        delete masterDataService_;
+        masterDataService_ = nullptr;
         delete executor_;
         executor_ = nullptr;
-        delete masterDataRepo_;
         masterDataRepo_ = nullptr;
     }
 
@@ -1084,14 +1087,14 @@ private slots:
             QSKIP("Broken executor did not fail as expected");
         }
 
-        MySqlMasterDataRepository brokenRepo(brokenExecutor);
+        auto brokenRepo = std::make_unique<MySqlMasterDataRepository>(brokenExecutor);
         SessionManager sessionMgr;
         AuthenticatedUser admin;
         admin.id = 1;
         admin.userName = QStringLiteral("Admin");
         admin.role = Role::Admin;
         sessionMgr.startSession(admin);
-        MasterDataService brokenService(brokenRepo, sessionMgr);
+        MasterDataService brokenService(std::move(brokenRepo), sessionMgr);
 
         InboundEditDialog dialog(InboundEditMode::Create);
         quint64 reloadId = dialog.beginWarehouseReload();
@@ -1705,7 +1708,7 @@ private slots:
         }
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(*masterDataRepo_, *sessionManager_, this);
+        masterDataService_ = new MasterDataService(std::unique_ptr<MySqlMasterDataRepository>(masterDataRepo_), *sessionManager_, this);
 
         AuthenticatedUser admin;
         admin.id = 1;
@@ -1717,9 +1720,10 @@ private slots:
 
     void cleanupTestCase()
     {
+        delete masterDataService_;
+        masterDataService_ = nullptr;
         delete executor_;
         executor_ = nullptr;
-        delete masterDataRepo_;
         masterDataRepo_ = nullptr;
     }
 
@@ -2381,14 +2385,14 @@ private slots:
             QSKIP("Broken executor did not fail as expected");
         }
 
-        MySqlMasterDataRepository brokenRepo(brokenExecutor);
+        auto brokenRepo = std::make_unique<MySqlMasterDataRepository>(brokenExecutor);
         SessionManager sessionMgr;
         AuthenticatedUser admin;
         admin.id = 1;
         admin.userName = QStringLiteral("Admin");
         admin.role = Role::Admin;
         sessionMgr.startSession(admin);
-        MasterDataService brokenService(brokenRepo, sessionMgr);
+        MasterDataService brokenService(std::move(brokenRepo), sessionMgr);
 
         OutboundEditDialog dialog(OutboundEditMode::Create);
         quint64 reloadId = dialog.beginWarehouseReload();

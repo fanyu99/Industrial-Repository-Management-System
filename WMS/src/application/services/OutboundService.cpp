@@ -3,9 +3,9 @@
 #include <QPointer>
 #include <optional>
 #include <utility>
-OutboundService::OutboundService(IOutboundRepository& repository, SessionManager& sessionManager,
+OutboundService::OutboundService(std::unique_ptr<IOutboundRepository> repository, SessionManager& sessionManager,
     QObject* parent)
-    : repository_(repository)
+    : repository_(std::move(repository))
     , sessionManager_(sessionManager)
     , QObject(parent)
 {
@@ -218,7 +218,7 @@ void OutboundService::listOrders(
         return;
     }
     // 查找并回调
-    repository_.listOrders(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const OutboundPageResult& result) {
+    repository_->listOrders(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const OutboundPageResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
@@ -310,7 +310,7 @@ void OutboundService::createDraft(
     // 创建草稿订单(是否存在由repository判断)
     const OutboundOrder order = requestToOrderResult.order.value();
     const auto auditCtx = buildAuditContext();
-    repository_.createDraft(order, auditCtx, ownerPtr.data(), [ownerPtr, callback](const OutboundOperationResult& result) {
+    repository_->createDraft(order, auditCtx, ownerPtr.data(), [ownerPtr, callback](const OutboundOperationResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
@@ -470,7 +470,7 @@ void OutboundService::confirmOrder(
         return;
     }
     // 直接确认(取消查询时带来的竟态问题)
-    repository_.confirmOrder(id, auditCtx, ownerPtr.data(), [ownerPtr, callback](const OutboundOperationResult& result) {
+    repository_->confirmOrder(id, auditCtx, ownerPtr.data(), [ownerPtr, callback](const OutboundOperationResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
@@ -538,7 +538,7 @@ void OutboundService::getOrderDetail(
                 QStringLiteral("订单ID无效") } });
         return;
     }
-    repository_.getOrderDetail(id, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const OutboundOrderDetailResult& result) {
+    repository_->getOrderDetail(id, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const OutboundOrderDetailResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {

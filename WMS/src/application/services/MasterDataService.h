@@ -5,6 +5,7 @@
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <memory>
 #include <QString>
 class MasterDataService : public QObject, public IService {
     Q_OBJECT
@@ -12,7 +13,7 @@ public:
     using UnitListCallback = IMasterDataRepository::UnitListCallback;
     using CategoryListCallback = IMasterDataRepository::CategoryListCallback;
     using WarehouseListCallback = IMasterDataRepository::WarehouseListCallback;
-    explicit MasterDataService(IMasterDataRepository& repository, SessionManager& sessionManager, QObject* parent = nullptr);
+    explicit MasterDataService(std::unique_ptr<IMasterDataRepository> repository, SessionManager& sessionManager, QObject* parent = nullptr);
     ~MasterDataService() = default;
     // 列出所有单位(是否活跃)
     void listUnits(QObject* owner, bool activeOnly, const UnitListCallback callback) const;
@@ -34,6 +35,6 @@ public:
     [[nodiscard]] std::optional<AppError> authorize(Permission permission = Permission::ViewProducts) const override;
 
 private:
-    IMasterDataRepository& repository_; // 基础数据
+    std::unique_ptr<IMasterDataRepository> repository_; // 基础数据
     SessionManager& sessionManager_;
 };

@@ -2,8 +2,8 @@
 #include "IProductRepository.h"
 #include <utility>
 
-ProductService::ProductService(IProductRepository& repository, SessionManager& sessionManager, QObject* parent)
-    : repository_(repository)
+ProductService::ProductService(std::unique_ptr<IProductRepository> repository, SessionManager& sessionManager, QObject* parent)
+    : repository_(std::move(repository))
     , sessionManager_(sessionManager)
     , QObject(parent)
 {
@@ -163,7 +163,7 @@ void ProductService::listProducts(
         return;
     }
     // 通过IProductRepository接口列出产品并回调
-    repository_.listProducts(filter, pageRequest, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductPageResult& repoResult) mutable {
+    repository_->listProducts(filter, pageRequest, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductPageResult& repoResult) mutable {
         if (ownerPtr.isNull() || !callback)
             return;
         // 如果查询失败
@@ -191,7 +191,7 @@ void ProductService::listProductOptions(
         callback(ProductOptionsResult { false,{}, error });
         return;
     }
-    repository_.listProductOptions(ownerPtr.data(), [ownerPtr, this, callback = std::move(callback)](const ProductOptionsResult& repoResult) {
+    repository_->listProductOptions(ownerPtr.data(), [ownerPtr, this, callback = std::move(callback)](const ProductOptionsResult& repoResult) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!repoResult.success) {
@@ -229,7 +229,7 @@ void ProductService::createProduct(
     }
     if (product.code.trimmed().isEmpty()) {
         const auto auditCtx = buildAuditContext();
-        repository_.createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductOperationResult& repoResult) {
+        repository_->createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductOperationResult& repoResult) {
             if (ownerPtr.isNull() || !callback)
                 return;
             if (repoResult.error.has_value()) {
@@ -245,7 +245,7 @@ void ProductService::createProduct(
         return;
     }
     // 寻找产品编码是否已存在
-    repository_.findByCode(product.code, ownerPtr.data(), [ownerPtr, product, callback, this](const ProductOperationResult& repoResult) mutable {
+    repository_->findByCode(product.code, ownerPtr.data(), [ownerPtr, product, callback, this](const ProductOperationResult& repoResult) mutable {
         if (ownerPtr.isNull() || !callback) {
             return;
         }
@@ -261,7 +261,7 @@ void ProductService::createProduct(
         }
         // 不存在,就创建新产品并回调结果
         const auto auditCtx = buildAuditContext();
-        repository_.createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductOperationResult& repoResult) {
+        repository_->createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductOperationResult& repoResult) {
             if (ownerPtr.isNull() || !callback)
                 return;
             // 如果创建失败
@@ -301,7 +301,7 @@ void ProductService::updateProduct(
         return;
     }
     // 查找编号是否存在对应产品
-    repository_.findByCode(product.code, ownerPtr.data(), [ownerPtr, product, callback, this](const ProductOperationResult& repoResult) mutable {
+    repository_->findByCode(product.code, ownerPtr.data(), [ownerPtr, product, callback, this](const ProductOperationResult& repoResult) mutable {
         if (ownerPtr.isNull() || !callback) {
             return;
         }
@@ -317,7 +317,7 @@ void ProductService::updateProduct(
         }
         // 对应编码的产品不存在,就更新产品
         const auto auditCtx = buildAuditContext();
-        repository_.updateProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductOperationResult& repoResult) {
+        repository_->updateProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductOperationResult& repoResult) {
             if (ownerPtr.isNull() || !callback)
                 return;
             // 如果更新失败
@@ -359,7 +359,7 @@ void ProductService::setProductActive(
     }
     // 设置产品状态并回调结果
     const auto auditCtx = buildAuditContext();
-    repository_.setProductActive(productId, active, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const std::optional<AppError>& error) {
+    repository_->setProductActive(productId, active, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const std::optional<AppError>& error) {
         if (ownerPtr.isNull() || !callback)
             return;
         callback(error);

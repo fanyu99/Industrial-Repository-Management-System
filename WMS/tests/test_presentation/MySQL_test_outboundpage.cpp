@@ -43,6 +43,8 @@
 #include "SessionManager.h"
 
 #include <QApplication>
+#include <memory>
+#include <utility>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEventLoop>
@@ -167,20 +169,20 @@ int main(int argc, char* argv[])
     } state;
 
     DatabaseExecutor executor(config);
-    MySqlOutboundRepository repository(executor);
-    MySqlMasterDataRepository masterDataRepo(executor);
+    auto repository = std::make_unique<MySqlOutboundRepository>(executor);
+    auto masterDataRepo = std::make_unique<MySqlMasterDataRepository>(executor);
     SessionManager sessionManager;
     OutboundTableModel tableModel;
-    MasterDataService masterDataService(masterDataRepo, sessionManager);
-    OutboundService service(repository, sessionManager);
-    MySqlProductRepository productRepo(executor);
-    ProductService productService(productRepo, sessionManager);
+    MasterDataService masterDataService(std::move(masterDataRepo), sessionManager);
+    OutboundService service(std::move(repository), sessionManager);
+    auto productRepo = std::make_unique<MySqlProductRepository>(executor);
+    ProductService productService(std::move(productRepo), sessionManager);
 
     DatabaseConfig brokenConfig = config;
     brokenConfig.port = 3307;
     DatabaseExecutor brokenExecutor(brokenConfig);
-    MySqlMasterDataRepository brokenMasterDataRepo(brokenExecutor);
-    MasterDataService brokenMasterDataService(brokenMasterDataRepo, sessionManager);
+    auto brokenMasterDataRepo = std::make_unique<MySqlMasterDataRepository>(brokenExecutor);
+    MasterDataService brokenMasterDataService(std::move(brokenMasterDataRepo), sessionManager);
 
     {
         AuthenticatedUser admin;

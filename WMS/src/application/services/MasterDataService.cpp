@@ -1,8 +1,9 @@
 #include "MasterDataService.h"
 #include <QPointer>
-MasterDataService::MasterDataService(IMasterDataRepository& repository, SessionManager& sessionManager, QObject* parent)
+#include <utility>
+MasterDataService::MasterDataService(std::unique_ptr<IMasterDataRepository> repository, SessionManager& sessionManager, QObject* parent)
     : QObject(parent)
-    , repository_(repository)
+    , repository_(std::move(repository))
     , sessionManager_(sessionManager)
 {
 }
@@ -63,7 +64,7 @@ void MasterDataService::listUnits(QObject* owner, bool activeOnly, const UnitLis
         return;
     }
     // 列出单位
-    repository_.listUnits(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const UnitListResult& result) {
+    repository_->listUnits(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const UnitListResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
@@ -110,7 +111,7 @@ void MasterDataService::listCategories(QObject* owner, bool activeOnly, const Ca
                 error.value() });
         return;
     }
-    repository_.listCategories(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const CategoryListResult& result) {
+    repository_->listCategories(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const CategoryListResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
@@ -157,7 +158,7 @@ void MasterDataService::listWarehouses(QObject* owner, bool activeOnly, const Wa
                 error.value() });
         return;
     }
-    repository_.listWarehouses(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const WarehouseListResult& result) {
+    repository_->listWarehouses(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const WarehouseListResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {

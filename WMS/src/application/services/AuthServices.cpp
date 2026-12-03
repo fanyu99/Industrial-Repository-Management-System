@@ -1,12 +1,13 @@
 #include "AuthServices.h"
 #include "IAuthRepository.h"
 #include "PasswordHasher.h"
+#include <utility>
 
 AuthService::AuthService(
-    IAuthRepository& repository,
+    std::unique_ptr<IAuthRepository> repository,
     SessionManager& sessionManager,
     QObject* parent)
-    : repository_ { repository }
+    : repository_ { std::move(repository) }
     , sessionManager_ { sessionManager }
     , QObject(parent)
 {
@@ -84,7 +85,7 @@ void AuthService::login(const QString& userName, const QString& password, QObjec
         return;
     }
     // 使用repository接口findCredentialByUserName()获取认证凭证记录
-    repository_.findCredentialByUserName(
+    repository_->findCredentialByUserName(
         userName,
         owner,
         [this, ownerPtr, password, callback = std::move(callback)](

@@ -5,6 +5,7 @@
 #include "IAuthRepository.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <memory>
 #include <QPointer>
 #include <functional>
 #include <optional>
@@ -15,7 +16,7 @@ class AuthService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit AuthService(
-        IAuthRepository& repository,
+        std::unique_ptr<IAuthRepository> repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~AuthService() = default;
@@ -35,6 +36,6 @@ public:
 private:
     [[nodiscard]] std::optional<AppError> validateLoginRequest(const LoginRequest& loginRequest) const; // 校验登录请求
     [[nodiscard]] AuthenticatedUser buildAuthenticatedUser(const AuthCredentialRecord& record) const; // 创建认证用户
-    IAuthRepository& repository_;
+    std::unique_ptr<IAuthRepository> repository_;
     SessionManager& sessionManager_;
 };
