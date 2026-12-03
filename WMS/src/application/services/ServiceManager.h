@@ -1,7 +1,6 @@
 #pragma once
 #include "IService.h"
-#include "SessionManager.h"
-#include "MySqlRepositoryFactory.h"
+#include "ServiceFactory.h"
 #include <QObject>
 #include <memory>
 #include <vector>
@@ -24,7 +23,6 @@ public:
 private:
   // 添加Service
   void appendService(ServiceType type);
-  SessionManager &m_session; // 会话
-  MySqlRepositoryFactory m_factory;    // 创建各个repository的工厂
+  ServiceFactory m_factory;           // 创建各个Service的工厂
   std::vector<ServicePtr> m_services; // 按照枚举排列
 };

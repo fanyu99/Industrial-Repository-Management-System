@@ -13,6 +13,8 @@ qt_add_library(WmsApplication STATIC
     services/IService.h
     services/ServiceManager.h
     services/ServiceManager.cpp
+    services/ServiceFactory.h
+    services/ServiceFactory.cpp
     services/AuditLogService.cpp
     services/AuditLogService.h
     services/AuthServices.cpp

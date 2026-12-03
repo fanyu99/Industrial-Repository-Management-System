@@ -5,6 +5,8 @@
 # 正在进行的更改：
 1. 将当前的分层依赖关系重构：当前为infrastructure、application -> core；导致了main.cpp中必须创建databaseExecutor交给repository们，然后再将repository们交给services，再将services交给mainwindow，极其臃肿；需要更改为：application->infrastracture->core的依赖顺序
 2. 使用统一的管理器ServiceManager来管理Services
+3. 创建对应的ServiceFactory以及RepositoryFactory工厂，创建对应的对象；
+4. 更改各层的生命周期管理，使用智能指针管理生命周期，然后main中使用栈对象
 --- 
 # 项目架构
 项目的分层架构为：
@@ -64,7 +66,8 @@
 - 由于在main.cpp中创建MainWindow，需要保证各个对象的生命周期,所以将ServiceManager作为栈对象，生命顺序在MainWindow之前，保证MainWindow先于ServiceManager析构，不会有悬空调用manager的风险
 - ServiceManager中各个Service使用智能指针管理，使用vector存储，manager为栈对象时析构将会自动析构各个Service
 - 各个Service内部使用智能指针包装Repository*，析构时自动释放Repository对象
-- 工厂RepositoryFactory创建对应的对象指针，并将指针交给各个Service，Service直接获取对象的所有权，管理其生命周期
+- 工厂RepositoryFactory创建对应Repository的对象指针，并将指针交给各个Service，Service直接获取对象的所有权，管理其生命周期
+- 添加ServiceFactory创建Service对象指针IService*，然后交给ServiceManager进行管理生命周期
 
 # MySQL事务的回滚逻辑以及并发
 
