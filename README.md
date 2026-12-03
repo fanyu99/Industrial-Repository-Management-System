@@ -1,6 +1,10 @@
 --- 
 # 项目定位
 这是一个基于QtWidget构建的MySQL作为数据库的仓库管理系统的客户端页面
+---
+# 正在进行的更改：
+1. 将当前的分层依赖关系重构：当前为infrastructure、application -> core；导致了main.cpp中必须创建databaseExecutor交给repository们，然后再将repository们交给services，再将services交给mainwindow，极其臃肿；需要更改为：application->infrastracture->core的依赖顺序
+2. 使用统一的管理器ServiceManager来管理Services
 --- 
 # 项目架构
 项目的分层架构为：
@@ -39,5 +43,26 @@
     - 数据库回滚脚本
     - 数据库初始化设置脚本
     - 数据库初始化完成校验脚本
+# 项目目录图
+```
+```
+```
+```
+顶层CMakeLists.txt
+1. src目录：
+  - application，存放security、services
+  - core，存放repository抽象接口以及纯数据types以及config
+  -infrastracture，存放database、repositories
+  - presentation，存放dialogs、models、pages以及主窗口mainWindow
+2. sql目录：存放数据库初始化、回滚、验证sql脚本
+3. tests目录：存放各种测试，例如test_presentation
+
+# 大量数据下的AbstractModel设计
+注：当前尚未实现大量数据下的优化设计……
+
+
+# MySQL事务的回滚逻辑以及并发
+
+
 
 

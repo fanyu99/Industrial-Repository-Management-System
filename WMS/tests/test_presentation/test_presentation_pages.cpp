@@ -1606,12 +1606,12 @@ private slots:
 
     void test_ErrorClassification_TitlesByCategory()
     {
-        QCOMPARE(captureErrorTitle(AppError::permissionDenied()), QStringLiteral("权限不足"));
-        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("x") }), QStringLiteral("验证错误"));
-        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::Auth, AppErrorCode::NotAuthenticated, QStringLiteral("x") }), QStringLiteral("认证错误"));
-        QCOMPARE(captureErrorTitle(AppError::repositoryFailure(QStringLiteral("x"))), QStringLiteral("数据库(repository)错误"));
-        QCOMPARE(captureErrorTitle(AppError::databaseFailure(QStringLiteral("x"))), QStringLiteral("数据库(Database)错误"));
-        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::System, AppErrorCode::UnknownError, QStringLiteral("x") }), QStringLiteral("系统错误"));
+        QCOMPARE(captureErrorTitle(AppError::permissionDenied()), QStringLiteral("OutboundPage：权限不足"));
+        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("x") }), QStringLiteral("OutboundPage：验证错误"));
+        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::Auth, AppErrorCode::NotAuthenticated, QStringLiteral("x") }), QStringLiteral("OutboundPage：认证错误"));
+        QCOMPARE(captureErrorTitle(AppError::repositoryFailure(QStringLiteral("x"))), QStringLiteral("OutboundPage：数据库(repository)错误"));
+        QCOMPARE(captureErrorTitle(AppError::databaseFailure(QStringLiteral("x"))), QStringLiteral("OutboundPage：数据库(Database)错误"));
+        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::System, AppErrorCode::UnknownError, QStringLiteral("x") }), QStringLiteral("OutboundPage：系统错误"));
     }
 
     void test_ConfirmButtonDisabled_WhenOrderNotDraft()

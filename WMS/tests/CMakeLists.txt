@@ -40,7 +40,8 @@ add_test(NAME test_database_transaction COMMAND test_database_transaction)
 
 qt_add_executable(test_configmanager test_config/test_config_manager.cpp)
 target_link_libraries(test_configmanager PRIVATE
-    WmsInfrastructure
+    WmsApplication
+    WmsCore
     Qt6::Test
     Qt6::Core
 )

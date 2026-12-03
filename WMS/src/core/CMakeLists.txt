@@ -2,6 +2,7 @@
 qt_add_library(WmsCore INTERFACE
     types/AppError.h
     types/AuditLogDto.h
+    types/DatabaseTypes.h
     types/AuthCredentialRecord.h
     types/AuthenticatedUser.h
     types/InboundDto.h

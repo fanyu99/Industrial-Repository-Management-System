@@ -15,7 +15,6 @@ InventoryMovementDetailDialog::InventoryMovementDetailDialog(QWidget* parent)
     , ui(new Ui::InventoryMovementDetailDialog)
 {
     ui->setupUi(this);
-    this->setAttribute(Qt::WA_DeleteOnClose);
 
     mainLayout = ui->mainLayout;
     formLayout = ui->formLayout;
