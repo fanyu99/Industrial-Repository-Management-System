@@ -1,4 +1,4 @@
-# 基础设施层：数据库、仓库实现
+# 基础设施层：数据库、仓库实现、日志
 qt_add_library(WmsInfrastructure STATIC
     database/DatabaseExecutor.cpp
     database/DatabaseExecutor.h
@@ -22,11 +22,15 @@ qt_add_library(WmsInfrastructure STATIC
 
     repositories/MySqlRepositoryFactory.h
     repositories/MySqlRepositoryFactory.cpp
+
+    Logger/Logger.h
+    Logger/Logger.cpp
 )
 
 target_include_directories(WmsInfrastructure PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/database
     ${CMAKE_CURRENT_SOURCE_DIR}/repositories
+    ${CMAKE_CURRENT_SOURCE_DIR}/Logger
 )
 
 target_link_libraries(WmsInfrastructure PUBLIC

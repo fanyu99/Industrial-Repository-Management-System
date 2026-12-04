@@ -4,13 +4,10 @@
 #include "DatabaseTypes.h"
 #include "DatabaseWorker.h"
 
-#include <QLoggingCategory>
 #include <QMetaObject>
 #include <QThread>
 #include <QTimer>
 #include <utility>
-// 数据库执行器日志分类
-Q_LOGGING_CATEGORY(databaseExecutorLog, "wms.database.executor")
 
 // 注册数据库元类型
 namespace {
@@ -162,7 +159,8 @@ void DatabaseExecutor::onWorkerInitialized()
 // 数据库工作线程初始化失败
 void DatabaseExecutor::onWorkerInitializationFailed(const DatabaseError& error)
 {
-    qCWarning(databaseExecutorLog) << "Worker 初始化失败:" << error.message;
+    log_.warning(QStringLiteral("Worker 初始化失败: %1 %2")
+                     .arg(error.message, error.databaseText));
     setState(DatabaseExecutorState::Failed);
     emit startupFailed(error);
     cancelPending(DatabaseErrorCode::ConnectionFailed,
@@ -195,8 +193,8 @@ void DatabaseExecutor::onDrainTimeout()
         return;
     }
     // 取消派发剩下的任务
-    qCWarning(databaseExecutorLog) << "关闭排空超时，取消"
-                                   << pendingTasks_.size() << "个未派发任务";
+    log_.warning(QStringLiteral("关闭排空超时，取消 %1 个未派发任务")
+                     .arg(pendingTasks_.size()));
     cancelPending(DatabaseErrorCode::Cancelled,
         QStringLiteral("数据库执行器关闭排空超时，任务未派发"));
     if (!taskInFlight_) { // 如果没有执行任务了.关闭

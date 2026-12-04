@@ -3,6 +3,7 @@
 #include "IService.h"
 #include "AuthCredentialRecord.h"
 #include "IAuthRepository.h"
+#include "Logger.h"
 #include "SessionManager.h"
 #include <QObject>
 #include <memory>
@@ -38,4 +39,5 @@ private:
     [[nodiscard]] AuthenticatedUser buildAuthenticatedUser(const AuthCredentialRecord& record) const; // 创建认证用户
     std::unique_ptr<IAuthRepository> repository_;
     SessionManager& sessionManager_;
+    LogContext log_ { Logger::instance(), QStringLiteral("AuthService") }; // 日志上下文
 };

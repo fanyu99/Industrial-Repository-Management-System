@@ -1,5 +1,6 @@
 #pragma once
 #include "IService.h"
+#include "Logger.h"
 #include "ServiceFactory.h"
 #include <QObject>
 #include <memory>
@@ -25,4 +26,5 @@ private:
   void appendService(ServiceType type);
   ServiceFactory m_factory;           // 创建各个Service的工厂
   std::vector<ServicePtr> m_services; // 按照枚举排列
+  LogContext m_log { Logger::instance(), QStringLiteral("ServiceManager") }; // 日志上下文
 };

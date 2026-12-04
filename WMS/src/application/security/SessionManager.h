@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include "AuthenticatedUser.h"
+#include "Logger.h"
 #include "Permission.h"
 #include "Role.h"
 #include <optional>
@@ -28,4 +29,5 @@ signals:
     void sessionChanged(); // 会话更改信号
 private:
     std::optional<AuthenticatedUser> currentUser_; // 当前认证的用户
+    LogContext log_ { Logger::instance(), QStringLiteral("SessionManager") }; // 日志上下文
 };

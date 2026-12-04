@@ -4,6 +4,7 @@
 #include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IAuthRepository.h"
+#include "Logger.h"
 #include <QHash>
 #include <QObject>
 class MySqlAuthRepository : public QObject, public IAuthRepository {
@@ -31,4 +32,5 @@ private slots:
 private:
     DatabaseExecutor& executor_;
     QHash<QUuid, PendingRequest> pending_;
+    LogContext log_ { Logger::instance(), QStringLiteral("MySqlAuthRepository") }; // 日志上下文
 };

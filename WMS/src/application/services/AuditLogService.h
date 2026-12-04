@@ -2,6 +2,7 @@
 #include "IAuditLogRepository.h"
 #include "IService.h"
 #include "AuditLogDto.h"
+#include "Logger.h"
 #include "PageDto.h"
 #include "Permission.h"
 #include "SessionManager.h"
@@ -47,4 +48,5 @@ public:
 private:
     std::unique_ptr<IAuditLogRepository> repository_;
     SessionManager& sessionManager_;
+    LogContext log_ { Logger::instance(), QStringLiteral("AuditLogService") }; // 日志上下文
 };

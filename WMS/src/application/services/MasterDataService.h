@@ -2,6 +2,7 @@
 #pragma once
 #include "IMasterDataRepository.h"
 #include "IService.h"
+#include "Logger.h"
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
@@ -37,4 +38,5 @@ public:
 private:
     std::unique_ptr<IMasterDataRepository> repository_; // 基础数据
     SessionManager& sessionManager_;
+    LogContext log_ { Logger::instance(), QStringLiteral("MasterDataService") }; // 日志上下文
 };

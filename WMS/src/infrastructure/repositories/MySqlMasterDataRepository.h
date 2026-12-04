@@ -2,6 +2,7 @@
 #include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IMasterDataRepository.h"
+#include "Logger.h"
 #include <QHash>
 #include <QObject>
 #include <QUuid>
@@ -29,4 +30,5 @@ private:
     static int WarehouseColumnCount; // 仓库列数
     DatabaseExecutor& executor_; // 任务执行器
     QHash<QUuid, PendingRequest> pending_; // 待处理请求
+    LogContext log_ { Logger::instance(), QStringLiteral("MySqlMasterDataRepository") }; // 日志上下文
 };

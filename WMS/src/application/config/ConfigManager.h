@@ -1,6 +1,7 @@
 // 配置管理器 ConfigManager
 #pragma once
 #include "DatabaseConfigLoader.h"
+#include "Logger.h"
 #include "LoginConfigLoader.h"
 
 // 配置管理器
@@ -16,4 +17,5 @@ private:
     QString errorMessage_; // 错误信息
     DatabaseConfigLoader databaseConfigLoader_;
     LoginConfigLoader loginConfigLoader_;
+    LogContext log_ { Logger::instance(), QStringLiteral("ConfigManager") }; // 日志上下文
 };

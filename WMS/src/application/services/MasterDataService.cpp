@@ -36,6 +36,7 @@ bool MasterDataService::hasPermission(Permission permission) const
 std::optional<AppError> MasterDataService::authorize(Permission permission) const
 {
     if (!sessionManager_.isAuthenticated()) {
+        log_.warning(QStringLiteral("权限校验失败: 用户未登录"));
         return AppError {
             AppErrorCategory::Auth,
             AppErrorCode::NotAuthenticated,
@@ -43,6 +44,7 @@ std::optional<AppError> MasterDataService::authorize(Permission permission) cons
         };
     }
     if (!hasPermission(permission)) {
+        log_.warning(QStringLiteral("权限校验失败: 权限不足"));
         return AppError::permissionDenied();
     }
     return std::nullopt;
@@ -64,17 +66,22 @@ void MasterDataService::listUnits(QObject* owner, bool activeOnly, const UnitLis
         return;
     }
     // 列出单位
-    repository_->listUnits(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const UnitListResult& result) {
+    repository_->listUnits(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const UnitListResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Validation, AppErrorCode::UnknownError, QStringLiteral("列出单位失败,未知错误") };
+            log_.error(QStringLiteral("listUnits 失败: %1").arg(error.errorMessage));
             callback(UnitListResult {
                 false,
                 std::nullopt,
-                result.error.has_value() ? result.error.value() : AppError { AppErrorCategory::Validation, AppErrorCode::UnknownError, QStringLiteral("列出单位失败,未知错误") } });
+                error });
             return;
         }
         if (result.error.has_value()) {
+            log_.error(QStringLiteral("listUnits 失败: %1").arg(result.error.value().errorMessage));
             callback(UnitListResult {
                 false,
                 std::nullopt,
@@ -111,17 +118,22 @@ void MasterDataService::listCategories(QObject* owner, bool activeOnly, const Ca
                 error.value() });
         return;
     }
-    repository_->listCategories(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const CategoryListResult& result) {
+    repository_->listCategories(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const CategoryListResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Validation, AppErrorCode::UnknownError, QStringLiteral("列出分类失败,未知错误") };
+            log_.error(QStringLiteral("listCategories 失败: %1").arg(error.errorMessage));
             callback(CategoryListResult {
                 false,
                 std::nullopt,
-                result.error.has_value() ? result.error.value() : AppError { AppErrorCategory::Validation, AppErrorCode::UnknownError, QStringLiteral("列出分类失败,未知错误") } });
+                error });
             return;
         }
         if (result.error.has_value()) {
+            log_.error(QStringLiteral("listCategories 失败: %1").arg(result.error.value().errorMessage));
             callback(CategoryListResult {
                 false,
                 std::nullopt,
@@ -158,17 +170,22 @@ void MasterDataService::listWarehouses(QObject* owner, bool activeOnly, const Wa
                 error.value() });
         return;
     }
-    repository_->listWarehouses(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const WarehouseListResult& result) {
+    repository_->listWarehouses(activeOnly, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const WarehouseListResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Validation, AppErrorCode::UnknownError, QStringLiteral("列出仓库失败,未知错误") };
+            log_.error(QStringLiteral("listWarehouses 失败: %1").arg(error.errorMessage));
             callback(WarehouseListResult {
                 false,
                 std::nullopt,
-                result.error.has_value() ? result.error.value() : AppError { AppErrorCategory::Validation, AppErrorCode::UnknownError, QStringLiteral("列出仓库失败,未知错误") } });
+                error });
             return;
         }
         if (result.error.has_value()) {
+            log_.error(QStringLiteral("listWarehouses 失败: %1").arg(result.error.value().errorMessage));
             callback(WarehouseListResult {
                 false,
                 std::nullopt,

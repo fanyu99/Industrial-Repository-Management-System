@@ -4,6 +4,7 @@
 #include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IProductRepository.h"
+#include "Logger.h"
 #include "PageDto.h"
 #include <QHash>
 #include <QObject>
@@ -57,4 +58,7 @@ private:
   DatabaseExecutor &executor_;
   // 待处理请求,通过id查找对应的任务
   QHash<QUuid, PendingRequest> pending_;
+  // 日志上下文
+  LogContext log_ { Logger::instance(),
+                    QStringLiteral("MySqlProductRepository") };
 };

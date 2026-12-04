@@ -72,6 +72,7 @@ Mainwindow::Mainwindow(ServiceManager &serviceManager,
         initializePages();
         this->show();
     } else {
+        log_.info(QStringLiteral("用户取消登录,主窗口关闭"));
         this->close();
         return;
     }
@@ -211,6 +212,8 @@ void Mainwindow::Logout()
 
     if (authService)
         authService->logout();
+
+    log_.info(QStringLiteral("用户登出: userName=%1").arg(prevUserName));
 
     this->setAuthenticatedUi(false);
     if (inboundPage)

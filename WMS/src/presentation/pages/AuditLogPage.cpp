@@ -264,15 +264,22 @@ QString AuditLogPage::errorToTitle(const AppError& error) const
 // 显示操作错误信息
 void AuditLogPage::showOperationError(const AppError& error)
 {
-    if (!error.errorMessage.isEmpty())
+    if (!error.errorMessage.isEmpty()) {
+        if (error.category == AppErrorCategory::Database || error.category == AppErrorCategory::System)
+            log_.error(QStringLiteral("操作错误: %1").arg(error.errorMessage));
+        else
+            log_.warning(QStringLiteral("操作错误: %1").arg(error.errorMessage));
         QMessageBox::warning(this, QStringLiteral("AuditLogPage: ") + errorToTitle(error), error.errorMessage);
+    }
 }
 
 // 显示错误消息
 void AuditLogPage::showErrorMessage(const QString& message)
 {
-    if (!message.isEmpty())
+    if (!message.isEmpty()) {
+        log_.warning(QStringLiteral("错误提示: %1").arg(message));
         QMessageBox::warning(this, QStringLiteral("AuditLogPage: 错误"), message);
+    }
 }
 
 // 显示信息消息

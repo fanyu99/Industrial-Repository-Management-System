@@ -167,8 +167,10 @@ void LoginPage::showInformationMessage(const QString& message)
 // 显示错误信息
 void LoginPage::showErrorMessage(const QString& message)
 {
-    if (!message.isEmpty())
+    if (!message.isEmpty()) {
+        log_.warning(QStringLiteral("错误提示: %1").arg(message));
         QMessageBox::warning(this, QStringLiteral("LoginPage: 错误"), message);
+    }
 }
 // 设置页面状态
 void LoginPage::setPageState(LoginPageState state)

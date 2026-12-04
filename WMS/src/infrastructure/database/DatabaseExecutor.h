@@ -2,6 +2,7 @@
 #pragma once
 
 #include "DatabaseTypes.h"
+#include "Logger.h"
 
 #include <QObject>
 #include <QPointer>
@@ -56,4 +57,5 @@ private:
     bool taskInFlight_ { false }; // 任务是否执行中
     bool workerShutdownRequested_ { false }; // 数据库工作线程关闭请求
     bool shutdownFinishedEmitted_ { false }; // 关闭完成信号是否发送
+    LogContext log_ { Logger::instance(), QStringLiteral("DatabaseExecutor") }; // 日志上下文
 };

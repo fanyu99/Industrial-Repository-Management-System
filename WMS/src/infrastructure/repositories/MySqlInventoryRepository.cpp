@@ -112,6 +112,8 @@ s.updated_at AS updatedAt
                 if (ownerPtr.isNull() || !callback)
                     return;
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("查询库存余额数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(BalancePageResult { false,
                         {},
                         mapDatabaseErrorToAppError(
@@ -282,6 +284,8 @@ m.created_at AS createdAt
                 if (ownerPtr.isNull() || !callback)
                     return;
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("查询库存流水数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(MovementPageResult { false,
                         {},
                         mapDatabaseErrorToAppError(result.error) });

@@ -10,6 +10,15 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON )
 set(CMAKE_AUTORCC ON)
 
+# Qt 前缀路径：优先使用 QTDIR 环境变量；未设置时按平台回退到默认安装路径
+if(NOT DEFINED ENV{QTDIR} OR "$ENV{QTDIR}" STREQUAL "")
+  if(WIN32)
+    set(CMAKE_PREFIX_PATH "D:/Qt/6.11.1/msvc2022_64")
+  elseif(UNIX AND NOT APPLE)
+    set(CMAKE_PREFIX_PATH "$ENV{HOME}/Qt/6.11.1/gcc_64")
+  endif()
+endif()
+
 find_package(Qt6 REQUIRED COMPONENTS Core Sql Widgets Test )
 find_package(Qt6 OPTIONAL_COMPONENTS Graphs)
 qt_standard_project_setup()

@@ -39,7 +39,7 @@ void MySqlProductRepository::findById(
     task.statements.append(statement);
     // 将callback存入到pending上下文
     // 上下文添加处理结果回调(将任务执行完成后的结果进行映射处理为产品信息,并调用另一个回调函数进行返回这个结果),最顶层的调用者就收到了ProductOperationResult结果
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), id](const DatabaseResult& result) {
+    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), id, this](const DatabaseResult& result) {
                                                         // 校验结果
                                                         if (ownerPtr.isNull() || !callback) {
                                                             return;
@@ -52,6 +52,8 @@ void MySqlProductRepository::findById(
                                                             return;
                                                         }
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("findById 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(ProductOperationResult {
                                                                 false,
                                                                 std::nullopt,
@@ -153,13 +155,15 @@ void MySqlProductRepository::listProducts(
         task.requestId,
         PendingRequest {
             ownerPtr,
-            [ownerPtr, request, callback = std::move(callback_)](const DatabaseResult& result) { // 回调函数处理数据库查询结果
+            [ownerPtr, request, callback = std::move(callback_), this](const DatabaseResult& result) { // 回调函数处理数据库查询结果
                 // 校验参数
                 if (ownerPtr.isNull() || !callback) {
                     return;
                 }
                 // 如果查询失败
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("listProducts 数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(ProductPageResult {
                         false,
                         {}, mapDatabaseErrorToAppError(result.error) });
@@ -256,10 +260,12 @@ void MySqlProductRepository::listProductOptions(
     task.requestId = QUuid::createUuid();
 
     //添加到pendign_
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback)](const DatabaseResult& result) {
+    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("listProductOptions 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(ProductOptionsResult {
                                                                 false,
                                                                 {},
@@ -334,13 +340,15 @@ void MySqlProductRepository::findByCode(
         task.requestId,
         PendingRequest {
             ownerPtr,
-            [ownerPtr, callback = std::move(callback)](const DatabaseResult& result) {
+            [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
                 // 校验结果
                 if (ownerPtr.isNull() || !callback) {
                     return;
                 }
 
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("findByCode 数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(ProductOperationResult {
                         false,
                         std::nullopt,
@@ -464,6 +472,8 @@ void MySqlProductRepository::createProduct(
 
                 // 如果语句失败
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("createProduct 数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(ProductOperationResult {
                         false,
                         std::nullopt,
@@ -604,6 +614,8 @@ void MySqlProductRepository::updateProduct(
                                                         }
 
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("updateProduct 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(ProductOperationResult {
                                                                 false,
                                                                 std::nullopt,
@@ -725,6 +737,8 @@ void MySqlProductRepository::setProductActive(
                 }
 
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("setProductActive 数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(mapDatabaseErrorToAppError(result.error));
                     return;
                 }

@@ -7,6 +7,7 @@
 #include "InboundEditDialog.h"
 #include "InboundService.h"
 #include "InboundTableModel.h"
+#include "Logger.h"
 #include "MasterDataService.h"
 #include "PageDto.h"
 #include "PageNavigator.h"
@@ -89,4 +90,5 @@ private:
     std::optional<InboundOrderListItemDto> selectedInboundDto() const; // 当前选中的订单
     void updateActions(); // 更新操作按钮状态
     QString errorToTitle(const AppError& error) const; // 错误映射为标题
+    LogContext log_ { Logger::instance(), QStringLiteral("InboundPage") }; // 日志上下文
 };

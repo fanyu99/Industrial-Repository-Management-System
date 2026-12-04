@@ -12,6 +12,7 @@
 #include "AuditLogDetailDialog.h"
 #include "AuditLogService.h"
 #include "AuditLogTableModel.h"
+#include "Logger.h"
 #include "PageDto.h"
 #include "PageNavigator.h"
 #include "Permission.h"
@@ -96,4 +97,5 @@ private:
     std::optional<AuditLogListItemDto> selectedAuditLogDto() const;
     void updateActions();
     QString errorToTitle(const AppError& error) const;
+    LogContext log_ { Logger::instance(), QStringLiteral("AuditLogPage") }; // 日志上下文
 };

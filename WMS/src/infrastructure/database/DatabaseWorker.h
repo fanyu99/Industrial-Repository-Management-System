@@ -6,6 +6,7 @@
 */
 #pragma once
 #include "DatabaseTypes.h"
+#include "Logger.h"
 #include <QObject>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -13,7 +14,6 @@
 #include <QTimer>
 #include <QMetaType>
 #include <QString>
-#include <QLoggingCategory>
 #include <QSqlRecord>
 #include <optional>
 class DatabaseWorker final : public QObject { // 设置终类
@@ -50,4 +50,5 @@ private:
     bool initialized_ { false }; // 是否初始化
     bool busy_ { false }; // 是否正在执行任务
     bool shuttingDown_ { false }; // 是否正在关闭
+    LogContext log_ { Logger::instance(), QStringLiteral("DatabaseWorker") }; // 日志上下文
 };

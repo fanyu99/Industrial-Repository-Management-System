@@ -17,10 +17,20 @@ QString ConfigManager::errorMessage() const
 // 加载数据库配置
 DatabaseConfig ConfigManager::loadDatabaseConfig()
 {
-    return databaseConfigLoader_.load(configPath_, errorMessage_);
+    DatabaseConfig config = databaseConfigLoader_.load(configPath_, errorMessage_);
+    if (!errorMessage_.isEmpty()) {
+        log_.error(QStringLiteral("loadDatabaseConfig 失败: path=%1, %2")
+                       .arg(configPath_, errorMessage_));
+    }
+    return config;
 }
 // 加载登录配置
 LoginConfig ConfigManager::loadLoginConfig()
 {
-    return loginConfigLoader_.load(configPath_, errorMessage_);
+    LoginConfig config = loginConfigLoader_.load(configPath_, errorMessage_);
+    if (!errorMessage_.isEmpty()) {
+        log_.error(QStringLiteral("loadLoginConfig 失败: path=%1, %2")
+                       .arg(configPath_, errorMessage_));
+    }
+    return config;
 }

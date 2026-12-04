@@ -1,13 +1,14 @@
 #include "ConfigManager.h"
 #include "DatabaseExecutor.h"
+#include "Logger.h"
 #include "Mainwindow.h"
 #include "ServiceManager.h"
 #include "SessionManager.h"
 #include <QApplication>
-#include <QDebug>
 #include <QFile>
 #include <memory>
 int main(int argc, char *argv[]) {
+  Logger &logger = Logger::instance();
   QApplication app(argc, argv);
   // ConfigPath
   QStringList candidates = {
@@ -29,6 +30,10 @@ int main(int argc, char *argv[]) {
   for (const auto &path : candidates) {
     if (QFile::exists(path))
       configPath = path;
+  }
+  if (configPath.isEmpty()) {
+    logger.error(QStringLiteral("main"),
+                 QStringLiteral("未找到配置文件 config.ini"));
   }
   // Config
   ConfigManager configManager(configPath);
@@ -54,7 +59,9 @@ int main(int argc, char *argv[]) {
   // 失败返回
   QObject::connect(&databaseExecutor, &DatabaseExecutor::startupFailed,
                    [&](const DatabaseError &error) {
-                     qCritical() << "数据库启动失败:" << error.message;
+                     logger.error(QStringLiteral("main"),
+                                  QStringLiteral("数据库启动失败: %1 %2")
+                                      .arg(error.message, error.databaseText));
                      QApplication::quit();
                    });
 

@@ -3,6 +3,7 @@
 #include "IService.h"
 #include "IInboundRepository.h"
 #include "InboundDto.h"
+#include "Logger.h"
 #include "PageDto.h"
 #include "Permission.h"
 #include "SessionManager.h"
@@ -79,4 +80,5 @@ private:
     RequestToOrderResult requestToOrder(const CreateInboundOrderRequest& request) const noexcept;
     std::unique_ptr<IInboundRepository> repository_;
     SessionManager& sessionManager_;
+    LogContext log_ { Logger::instance(), QStringLiteral("InboundService") }; // 日志上下文
 };

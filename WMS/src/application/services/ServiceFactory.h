@@ -1,5 +1,6 @@
 #pragma once
 #include "IService.h"
+#include "Logger.h"
 #include "MySqlRepositoryFactory.h"
 #include "SessionManager.h"
 
@@ -17,4 +18,5 @@ public:
 private:
   SessionManager &m_session;                // 会话
   MySqlRepositoryFactory m_repositoryFactory; // 创建各个repository的工厂
+  LogContext m_log { Logger::instance(), QStringLiteral("ServiceFactory") }; // 日志上下文
 };

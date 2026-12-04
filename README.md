@@ -3,7 +3,6 @@
 这是一个基于QtWidget构建的MySQL作为数据库的仓库管理系统的客户端页面
 ---
 # 后续的更改：
-- 添加全局的Logger(复用我的其他仓库里面的日志)
 - 重构各层的信号机制、回调机制、结果返回机制
 - 添加大量数据下的AbstractModel的优化设计
 - 添加库存的扇形图显示以及库存告警
@@ -13,10 +12,11 @@
 ---
 
 # 完成的更改：
-1. 将当前的分层依赖关系重构：当前为infrastructure、application -> core；导致了main.cpp中必须创建databaseExecutor交给repository们，然后再将repository们交给services，再将services交给mainwindow，极其臃肿；需要更改为：application->infrastracture->core的依赖顺序
-2. 使用统一的管理器ServiceManager来管理Services
-3. 创建对应的ServiceFactory以及RepositoryFactory工厂，创建对应的对象；
-4. 更改各层的生命周期管理，使用智能指针管理生命周期，然后main中使用栈对象
+- 添加全局的Logger(复用我的其他仓库里面的日志)
+- 将当前的分层依赖关系重构：当前为infrastructure、application -> core；导致了main.cpp中必须创建databaseExecutor交给repository们，然后再将repository们交给services，再将services交给mainwindow，极其臃肿；需要更改为：application->infrastracture->core的依赖顺序
+- 使用统一的管理器ServiceManager来管理Services
+- 创建对应的ServiceFactory以及RepositoryFactory工厂，创建对应的对象；
+- 更改各层的生命周期管理，使用智能指针管理生命周期，然后main中使用栈对象
 --- 
 # 项目架构
 项目的分层架构为：
@@ -58,7 +58,8 @@
     - 数据库执行层：
       1. DatabaseExecutor创建并分发数据库相关的任务,管理数据库任务的分发以及DatabaseWorker以及工作线程的生命周期
       2. DatabaseExecutor执行数据库各种语句、事务，管理数据库的连接的生命周期（开启和关闭）
-      4. 数据库设置脚本：
+    -全局日志Logger:Logger单例 
+  4. 数据库设置脚本：
     - 数据库回滚脚本
     - 数据库初始化设置脚本
     - 数据库初始化完成校验脚本
@@ -69,7 +70,7 @@
 1. src目录：
   - application，存放security、services、config加载器
   - core，存放repository抽象接口以及纯数据types以及config
-  -infrastracture，存放database、repositories
+  -infrastracture，存放database、repositories、Logger
   - presentation，存放dialogs、models、pages以及主窗口mainWindow
 2. sql目录：存放数据库初始化、回滚、验证sql脚本
 3. tests目录：存放各种测试，例如test_presentation

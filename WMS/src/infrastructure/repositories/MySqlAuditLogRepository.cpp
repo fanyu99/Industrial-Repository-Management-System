@@ -139,6 +139,8 @@ a.created_at AS createdAt
                 if (ownerPtr.isNull() || !callback)
                     return;
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("查询审计日志数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(AuditLogPageResult {
                         false,
                         {},

@@ -4,6 +4,7 @@
 #include "DatabaseTypes.h"
 #include "IInventoryRepository.h"
 #include "InventoryDto.h"
+#include "Logger.h"
 #include "PageDto.h"
 #include <QHash>
 
@@ -40,4 +41,5 @@ private slots:
 private:
     DatabaseExecutor& executor;
     QHash<QUuid, PendingRequest> pending_; // 待处理队列
+    LogContext log_ { Logger::instance(), QStringLiteral("MySqlInventoryRepository") }; // 日志上下文
 };

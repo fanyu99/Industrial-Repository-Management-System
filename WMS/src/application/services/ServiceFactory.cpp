@@ -35,6 +35,8 @@ IService *ServiceFactory::createService(ServiceType type) {
     return new InventoryService(m_repositoryFactory.createInventoryRepository(),
                                 m_session);
   default:
+    m_log.error(QStringLiteral("createService 失败: 未知的 ServiceType(%1)")
+                    .arg(static_cast<int>(type)));
     return nullptr;
   }
 }

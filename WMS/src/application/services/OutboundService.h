@@ -2,6 +2,7 @@
 #include "AuditLogDto.h"
 #include "IService.h"
 #include "IOutboundRepository.h"
+#include "Logger.h"
 #include "OutboundDto.h"
 #include "PageDto.h"
 #include "Permission.h"
@@ -77,4 +78,5 @@ private:
     RequestToOutboundOrderResult requestToOrder(const CreateOutboundOrderRequest& request) const noexcept;
     std::unique_ptr<IOutboundRepository> repository_;
     SessionManager& sessionManager_;
+    LogContext log_ { Logger::instance(), QStringLiteral("OutboundService") }; // 日志上下文
 };

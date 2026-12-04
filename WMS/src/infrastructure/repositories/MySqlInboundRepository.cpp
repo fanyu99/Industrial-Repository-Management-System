@@ -234,6 +234,7 @@ void MySqlInboundRepository::findById(
     if (ownerPtr.isNull() || !callback)
         return;
     if (id == 0) {
+        log_.warning(QStringLiteral("findById 失败: 订单ID无效"));
         callback(InboundOperationResult {
             false,
             std::nullopt,
@@ -276,6 +277,8 @@ void MySqlInboundRepository::findById(
 
                                                         // 查询失败
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("查询入库订单数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(InboundOperationResult {
                                                                 false,
                                                                 std::nullopt,
@@ -434,6 +437,8 @@ void MySqlInboundRepository::findByOrderNo(
                                                             return;
                                                         // 查询失败
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("查询入库订单数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(InboundOperationResult {
                                                                 false,
                                                                 std::nullopt,
@@ -554,6 +559,9 @@ void MySqlInboundRepository::listOrders(
         return;
     }
     if (request.page <= 0 || request.pageSize <= 0) {
+        log_.warning(QStringLiteral("listOrders 失败: 分页参数错误 page=%1 pageSize=%2")
+                         .arg(request.page)
+                         .arg(request.pageSize));
         callback(InboundPageResult {
             false,
             {},
@@ -624,11 +632,13 @@ void MySqlInboundRepository::listOrders(
     task.statements.append(statement2);
 
     // 包装lambda回调函数
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, request, callback = std::move(callback)](const DatabaseResult& result) {
+    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, request, callback = std::move(callback), this](const DatabaseResult& result) {
                                                         if (ownerPtr.isNull() || !callback) {
                                                             return;
                                                         }
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("listOrders 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(InboundPageResult {
                                                                 false,
                                                                 {},
@@ -734,6 +744,11 @@ void MySqlInboundRepository::createDraft(
     if (ownerPtr.isNull() || !callback)
         return;
     if (order.supplier.trimmed().isEmpty() || order.operatorId == 0 || order.warehouseId == 0 || order.lines.isEmpty()) {
+        log_.warning(QStringLiteral("createDraft 失败: 订单参数错误 supplier=%1 operatorId=%2 warehouseId=%3 lines=%4")
+                         .arg(order.supplier)
+                         .arg(order.operatorId)
+                         .arg(order.warehouseId)
+                         .arg(order.lines.size()));
         callback(
             InboundOperationResult {
                 false,
@@ -794,6 +809,9 @@ void MySqlInboundRepository::createDraft(
         lineStatement.parameters.insert("quantity", line.quantity);
         lineStatement.parameters.insert("unitPrice", line.unitPrice);
         if (line.quantity <= 0 || line.unitPrice < 0 || line.productId == 0) {
+            log_.warning(QStringLiteral("createDraft 失败: 订单行参数错误 productId=%1 quantity=%2")
+                             .arg(line.productId)
+                             .arg(line.quantity));
             callback(
                 InboundOperationResult {
                     false,
@@ -823,6 +841,9 @@ void MySqlInboundRepository::createDraft(
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("createDraft 事务失败: %1 %2, failedStatementIndex=%3")
+                                                                           .arg(result.error.message, result.error.databaseText)
+                                                                           .arg(result.failedStatementIndex));
                                                             callback(InboundOperationResult {
                                                                 false,
                                                                 std::nullopt, mapDatabaseErrorToAppError(result.error, QStringLiteral("createDraft"), result.failedStatementIndex) });
@@ -959,6 +980,7 @@ void MySqlInboundRepository::confirmOrder(
     if (ownerPtr.isNull() || !callback)
         return;
     if (id == 0) {
+        log_.warning(QStringLiteral("confirmOrder 失败: 订单ID无效"));
         callback(InboundOperationResult {
             false,
             std::nullopt,
@@ -966,6 +988,7 @@ void MySqlInboundRepository::confirmOrder(
         return;
     }
     if (auditContext.operatorId == 0) {
+        log_.warning(QStringLiteral("confirmOrder 失败: 操作人ID无效"));
         callback(InboundOperationResult {
             false,
             std::nullopt,
@@ -1069,6 +1092,9 @@ void MySqlInboundRepository::confirmOrder(
 
                                                         // 事务执行失败
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("confirmOrder 事务失败: %1 %2, failedStatementIndex=%3")
+                                                                           .arg(result.error.message, result.error.databaseText)
+                                                                           .arg(result.failedStatementIndex));
                                                             callback(InboundOperationResult {
                                                                 false,
                                                                 std::nullopt,
@@ -1195,6 +1221,7 @@ void MySqlInboundRepository::getOrderDetail(
     if (ownerPtr.isNull() || !callback)
         return;
     if (id == 0) {
+        log_.warning(QStringLiteral("getOrderDetail 失败: 订单ID无效"));
         callback(InboundOrderDetailResult {
             false,
             std::nullopt,
@@ -1241,11 +1268,13 @@ FROM inbound_details i JOIN products p ON p.id = i.product_id WHERE i.order_id =
     task.requestId = QUuid::createUuid();
     task.statements.append(statement1);
     task.statements.append(statement2);
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback)](const DatabaseResult& result) {
+    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("getOrderDetail 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(InboundOrderDetailResult {
                                                                 false,
                                                                 std::nullopt,

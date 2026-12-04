@@ -47,6 +47,7 @@ bool AuditLogService::hasPermission(Permission permission) const noexcept
 std::optional<AppError> AuditLogService::authorize(Permission permission) const noexcept
 {
     if (!sessionManager_.isAuthenticated()) {
+        log_.warning(QStringLiteral("权限校验失败: 用户未登录"));
         return AppError {
             AppErrorCategory::Auth,
             AppErrorCode::NotAuthenticated,
@@ -54,6 +55,7 @@ std::optional<AppError> AuditLogService::authorize(Permission permission) const 
         };
     }
     if (!hasPermission(permission)) {
+        log_.warning(QStringLiteral("权限校验失败: 权限不足"));
         return AppError::permissionDenied();
     }
     return std::nullopt;
@@ -117,17 +119,22 @@ void AuditLogService::listAuditLogs(
     }
 
     // 查询并回调
-    repository_->listAuditLogs(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const AuditLogPageResult& result) {
+    repository_->listAuditLogs(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const AuditLogPageResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询审计日志时出现未知错误") };
+            log_.error(QStringLiteral("listAuditLogs 失败: %1").arg(error.errorMessage));
             callback(AuditLogPageResult {
                 false,
                 PageResult<AuditLogListItemDto> {},
-                result.error.has_value() ? result.error : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询审计日志时出现未知错误") } });
+                error });
             return;
         }
         if (result.error.has_value()) {
+            log_.error(QStringLiteral("listAuditLogs 失败: %1").arg(result.error.value().errorMessage));
             callback(AuditLogPageResult { false, PageResult<AuditLogListItemDto> {}, result.error });
             return;
         }

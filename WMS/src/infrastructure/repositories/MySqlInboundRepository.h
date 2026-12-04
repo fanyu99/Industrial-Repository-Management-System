@@ -3,6 +3,7 @@
 #include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IInboundRepository.h"
+#include "Logger.h"
 #include "PageDto.h"
 #include <QHash>
 #include <QObject>
@@ -83,4 +84,5 @@ private slots:
 private:
     DatabaseExecutor& executor_;
     QHash<QUuid, PendingRequest> pending_;
+    LogContext log_ { Logger::instance(), QStringLiteral("MySqlInboundRepository") }; // 日志上下文
 };

@@ -10,7 +10,12 @@ ServiceManager::ServiceManager ( SessionManager& session, DatabaseExecutor& exec
 
 void ServiceManager::appendService ( ServiceType type )
 {
-	m_services.emplace_back ( m_factory.createService ( type ) );
+	IService* service = m_factory.createService ( type );
+	if (service == nullptr) {
+		m_log.error ( QStringLiteral ( "appendService 失败: ServiceFactory 返回空指针, type=%1" )
+		                  .arg ( static_cast<int> ( type ) ) );
+	}
+	m_services.emplace_back ( service );
 }
 
 IService* ServiceManager::getService ( ServiceType type ) const

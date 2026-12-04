@@ -101,6 +101,7 @@ void MySqlAuthRepository::findCredentialByUserName(const QString& userName,
     if (ownerPtr.isNull() || !callback)
         return;
     if (userName.trimmed().isEmpty()) {
+        log_.warning(QStringLiteral("findCredentialByUserName 失败: 用户名为空"));
         callback(FindCredentialResult { false,
             std::nullopt,
             AppError { AppErrorCategory::Auth,
@@ -128,12 +129,15 @@ void MySqlAuthRepository::findCredentialByUserName(const QString& userName,
                 if (ownerPtr.isNull() || !callback)
                     return;
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("凭证查询数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(FindCredentialResult {
                         false, std::nullopt,
                         mapDatabaseErrorToAppError(result.error) });
                     return;
                 }
                 if (result.statementResults.isEmpty()) {
+                    log_.error(QStringLiteral("凭证查询结果为空"));
                     callback(FindCredentialResult {
                         false, std::nullopt,
                         AppError::repositoryFailure(QStringLiteral("数据库结果为空")) });
@@ -148,12 +152,14 @@ void MySqlAuthRepository::findCredentialByUserName(const QString& userName,
                 const auto& columns = statementResult.columns;
                 const auto& row = statementResult.rows.constFirst();
                 if (row.isEmpty()) {
+                    log_.warning(QStringLiteral("凭证查询结果行为空: 用户不存在"));
                     callback(FindCredentialResult {
                         true, std::nullopt, AppError{AppErrorCategory::Auth, AppErrorCode::UserNotFound,QStringLiteral("用户不存在") }});
                     return;
                 }
                 const auto findCredentialResult = mapStatementResultToFindCredentialResult(columns, row);
                 if (!findCredentialResult.has_value()) {
+                    log_.error(QStringLiteral("用户凭证映射失败: 缺少哈希字段或列不匹配"));
                     callback(FindCredentialResult {
                         false, std::nullopt,
                         AppError::repositoryFailure(QStringLiteral("用户凭证映射失败")) });
@@ -171,6 +177,7 @@ void MySqlAuthRepository::findCredentialByUserId(quint32 userId,
     if (ownerPtr.isNull() || !callback)
         return;
     if (userId == 0) {
+        log_.warning(QStringLiteral("findCredentialByUserId 失败: 用户ID无效"));
         callback(FindCredentialResult { false,
             std::nullopt,
             AppError { AppErrorCategory::Auth,
@@ -198,12 +205,15 @@ void MySqlAuthRepository::findCredentialByUserId(quint32 userId,
                 if (ownerPtr.isNull() || !callback)
                     return;
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("凭证查询数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(FindCredentialResult {
                         false, std::nullopt,
                         mapDatabaseErrorToAppError(result.error) });
                     return;
                 }
                 if (result.statementResults.isEmpty()) {
+                    log_.error(QStringLiteral("凭证查询结果为空"));
                     callback(FindCredentialResult {
                         false, std::nullopt,
                         AppError::repositoryFailure(QStringLiteral("数据库结果为空")) });
@@ -218,12 +228,14 @@ void MySqlAuthRepository::findCredentialByUserId(quint32 userId,
                 const auto& columns = statementResult.columns;
                 const auto& row = statementResult.rows.constFirst();
                 if (row.isEmpty()) {
+                    log_.warning(QStringLiteral("凭证查询结果行为空: 用户不存在"));
                     callback(FindCredentialResult {
                         true, std::nullopt, AppError{AppErrorCategory::Auth, AppErrorCode::UserNotFound,QStringLiteral("用户不存在") }});
                     return;
                 }
                 const auto findCredentialResult = mapStatementResultToFindCredentialResult(columns, row);
                 if (!findCredentialResult.has_value()) {
+                    log_.error(QStringLiteral("用户凭证映射失败: 缺少哈希字段或列不匹配"));
                     callback(FindCredentialResult {
                         false, std::nullopt,
                         AppError::repositoryFailure(QStringLiteral("用户凭证映射失败")) });

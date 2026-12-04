@@ -3,6 +3,7 @@
 #include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IAuditLogRepository.h"
+#include "Logger.h"
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -52,4 +53,5 @@ private slots:
 private:
     DatabaseExecutor& executor_;
     QHash<QUuid, PendingRequest> pending_;
+    LogContext log_ { Logger::instance(), QStringLiteral("MySqlAuditLogRepository") }; // 日志上下文
 };

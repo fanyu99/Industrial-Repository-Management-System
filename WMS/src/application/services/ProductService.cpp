@@ -21,6 +21,7 @@ bool ProductService::hasPermission(Permission permission) const noexcept
 std::optional<AppError> ProductService::authorize(Permission permission) const
 {
     if (!sessionManager_.isAuthenticated()) {
+        log_.warning(QStringLiteral("权限校验失败: 用户未登录"));
         return AppError {
             AppErrorCategory::Auth,
             AppErrorCode::NotAuthenticated,
@@ -28,6 +29,7 @@ std::optional<AppError> ProductService::authorize(Permission permission) const
         };
     }
     if (!hasPermission(permission)) {
+        log_.warning(QStringLiteral("权限校验失败: 权限不足"));
         return AppError::permissionDenied();
     }
     return std::nullopt;
@@ -163,11 +165,13 @@ void ProductService::listProducts(
         return;
     }
     // 通过IProductRepository接口列出产品并回调
-    repository_->listProducts(filter, pageRequest, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductPageResult& repoResult) mutable {
+    repository_->listProducts(filter, pageRequest, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const ProductPageResult& repoResult) mutable {
         if (ownerPtr.isNull() || !callback)
             return;
         // 如果查询失败
         if (repoResult.error.has_value()) {
+            log_.error(QStringLiteral("listProducts 失败: %1")
+                           .arg(repoResult.error.value().errorMessage));
             callback(ProductPageResult { false, PageResult<ProductListItemDto> {}, repoResult.error.value() });
             return;
         }
@@ -195,10 +199,16 @@ void ProductService::listProductOptions(
         if (ownerPtr.isNull() || !callback)
             return;
         if (!repoResult.success) {
-            callback(ProductOptionsResult { false, {},repoResult.error.has_value()?repoResult.error.value(): AppError::repositoryFailure(QStringLiteral("查询产品选项失败")) });
+            const AppError error = repoResult.error.has_value()
+                ? repoResult.error.value()
+                : AppError::repositoryFailure(QStringLiteral("查询产品选项失败"));
+            log_.error(QStringLiteral("listProductOptions 失败: %1").arg(error.errorMessage));
+            callback(ProductOptionsResult { false, {}, error });
             return;
         }
         if (repoResult.error.has_value()) {
+            log_.error(QStringLiteral("listProductOptions 失败: %1")
+                           .arg(repoResult.error.value().errorMessage));
             callback(ProductOptionsResult { false, {},repoResult.error.value() });
             return;
         }
@@ -229,14 +239,17 @@ void ProductService::createProduct(
     }
     if (product.code.trimmed().isEmpty()) {
         const auto auditCtx = buildAuditContext();
-        repository_->createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductOperationResult& repoResult) {
+        repository_->createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const ProductOperationResult& repoResult) {
             if (ownerPtr.isNull() || !callback)
                 return;
             if (repoResult.error.has_value()) {
+                log_.error(QStringLiteral("createProduct 失败: %1")
+                               .arg(repoResult.error.value().errorMessage));
                 callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
                 return;
             }
             if (!repoResult.product.has_value()) {
+                log_.error(QStringLiteral("createProduct 失败: 产品创建后未返回有效数据"));
                 callback(ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品创建后未返回有效数据") } });
                 return;
             }
@@ -251,26 +264,33 @@ void ProductService::createProduct(
         }
         // 如果查询失败
         if (repoResult.error.has_value()) {
+            log_.error(QStringLiteral("createProduct 查询产品编码失败: %1")
+                           .arg(repoResult.error.value().errorMessage));
             callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
             return;
         }
         // 如果已存在,创建失败
         if (repoResult.product.has_value()) {
+            log_.warning(QStringLiteral("createProduct 失败: 产品编码已存在 code=%1")
+                             .arg(product.code));
             callback(ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品已存在") } });
             return;
         }
         // 不存在,就创建新产品并回调结果
         const auto auditCtx = buildAuditContext();
-        repository_->createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductOperationResult& repoResult) {
+        repository_->createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const ProductOperationResult& repoResult) {
             if (ownerPtr.isNull() || !callback)
                 return;
             // 如果创建失败
             if (repoResult.error.has_value()) {
+                log_.error(QStringLiteral("createProduct 失败: %1")
+                               .arg(repoResult.error.value().errorMessage));
                 callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
                 return;
             }
             // 如果创建成功,但未返回有效数据
             if (!repoResult.product.has_value()) {
+                log_.error(QStringLiteral("createProduct 失败: 产品创建后未返回有效数据"));
                 callback(
                     ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品创建后未返回有效数据") } });
                 return;
@@ -307,26 +327,33 @@ void ProductService::updateProduct(
         }
         // 如果查询失败
         if (repoResult.error.has_value()) {
+            log_.error(QStringLiteral("updateProduct 查询产品编码失败: %1")
+                           .arg(repoResult.error.value().errorMessage));
             callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
             return;
         }
         // 如果已存在且编码不同(不是自己)
         if (repoResult.product.has_value() && repoResult.product.value().id != product.id) {
+            log_.warning(QStringLiteral("updateProduct 失败: 产品编码已存在 code=%1")
+                             .arg(product.code));
             callback(ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品编码已存在") } });
             return;
         }
         // 对应编码的产品不存在,就更新产品
         const auto auditCtx = buildAuditContext();
-        repository_->updateProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const ProductOperationResult& repoResult) {
+        repository_->updateProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const ProductOperationResult& repoResult) {
             if (ownerPtr.isNull() || !callback)
                 return;
             // 如果更新失败
             if (repoResult.error.has_value()) {
+                log_.error(QStringLiteral("updateProduct 失败: %1")
+                               .arg(repoResult.error.value().errorMessage));
                 callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
                 return;
             }
             // 如果更新成功,但未返回有效数据
             if (!repoResult.product.has_value()) {
+                log_.error(QStringLiteral("updateProduct 失败: 产品更新后未返回有效数据"));
                 callback(ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品更新后未返回有效数据") } });
                 return;
             }
@@ -359,9 +386,13 @@ void ProductService::setProductActive(
     }
     // 设置产品状态并回调结果
     const auto auditCtx = buildAuditContext();
-    repository_->setProductActive(productId, active, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const std::optional<AppError>& error) {
+    repository_->setProductActive(productId, active, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const std::optional<AppError>& error) {
         if (ownerPtr.isNull() || !callback)
             return;
+        if (error.has_value()) {
+            log_.error(QStringLiteral("setProductActive 失败: %1")
+                           .arg(error.value().errorMessage));
+        }
         callback(error);
     });
 }

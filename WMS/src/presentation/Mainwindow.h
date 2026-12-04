@@ -5,6 +5,7 @@
 #include "InboundPage.h"
 #include "InventoryPage.h"
 #include "LoginConfig.h"
+#include "Logger.h"
 #include "OutboundPage.h"
 #include "ProductPage.h"
 #include <QLabel>
@@ -84,4 +85,5 @@ private:
 
   // 登录成功后初始化各页面
   void initializePages();
+  LogContext log_ { Logger::instance(), QStringLiteral("Mainwindow") }; // 日志上下文
 };

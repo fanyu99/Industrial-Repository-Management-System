@@ -246,14 +246,21 @@ QString OutboundPage::errorToTitle(const AppError& error) const
 // 显示操作错误信息
 void OutboundPage::showOperationError(const AppError& error)
 {
-    if (!error.errorMessage.isEmpty())
+    if (!error.errorMessage.isEmpty()) {
+        if (error.category == AppErrorCategory::Database || error.category == AppErrorCategory::System)
+            log_.error(QStringLiteral("操作错误: %1").arg(error.errorMessage));
+        else
+            log_.warning(QStringLiteral("操作错误: %1").arg(error.errorMessage));
         QMessageBox::warning(this, QStringLiteral("OutboundPage: ") + errorToTitle(error), error.errorMessage);
+    }
 }
 // 显示错误消息
 void OutboundPage::showErrorMessage(const QString& message)
 {
-    if (!message.isEmpty())
+    if (!message.isEmpty()) {
+        log_.warning(QStringLiteral("错误提示: %1").arg(message));
         QMessageBox::warning(this, QStringLiteral("OutboundPage: 错误"), message);
+    }
 }
 // 显示信息消息
 void OutboundPage::showInformationMessage(const QString& message)

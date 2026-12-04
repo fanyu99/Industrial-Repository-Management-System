@@ -2,6 +2,7 @@
 #include "AuditLogDto.h"
 #include "IService.h"
 #include "IProductRepository.h"
+#include "Logger.h"
 #include "PageDto.h"
 #include "Permission.h"
 #include "SessionManager.h"
@@ -74,4 +75,5 @@ public:
 private:
     std::unique_ptr<IProductRepository> repository_;
     SessionManager& sessionManager_;
+    LogContext log_ { Logger::instance(), QStringLiteral("ProductService") }; // 日志上下文
 };
