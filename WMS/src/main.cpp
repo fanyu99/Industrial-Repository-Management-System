@@ -7,7 +7,23 @@
 #include <QApplication>
 #include <QFile>
 #include <memory>
+// 跨线程需要注册动态类型
+namespace {
+void registerTypes() {
+  qRegisterMetaType<StatementType>();
+  qRegisterMetaType<DatabaseTaskType>();
+  qRegisterMetaType<DatabaseErrorCode>();
+  qRegisterMetaType<DatabaseExecutorState>();
+  qRegisterMetaType<DatabaseConfig>();
+  qRegisterMetaType<DatabaseStatement>();
+  qRegisterMetaType<DatabaseTask>();
+  qRegisterMetaType<DatabaseError>();
+  qRegisterMetaType<StatementResult>();
+  qRegisterMetaType<DatabaseResult>();
+}
+} // namespace
 int main(int argc, char *argv[]) {
+  registerTypes();
   Logger &logger = Logger::instance();
   QApplication app(argc, argv);
   // ConfigPath
