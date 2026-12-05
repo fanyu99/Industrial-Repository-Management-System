@@ -1,9 +1,9 @@
 #pragma once
 #include "AuditLogDto.h"
-#include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IAuditLogRepository.h"
 #include "Logger.h"
+#include "Router.h"
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -30,10 +30,9 @@ struct AuditLogEntry {
     }
 };
 
-class MySqlAuditLogRepository : public QObject, public IAuditLogRepository {
-    Q_OBJECT
+class MySqlAuditLogRepository : public IAuditLogRepository {
 public:
-    explicit MySqlAuditLogRepository(DatabaseExecutor& executor, QObject* parent = nullptr);
+    explicit MySqlAuditLogRepository(Router& router);
     ~MySqlAuditLogRepository() = default;
     // 通过外界的上下文构建对应的插入审计语句(供其他Repository在事务中写入审计日志)
     static DatabaseStatement buildInsertStatement(const AuditLogEntry& entry);
@@ -46,12 +45,7 @@ public:
     static AppError mapDatabaseErrorToAppError(const DatabaseError& error,
         const QString& operationContext = QString(),
         int failedStatementIndex = -1);
-private slots:
-    // 任务完成,处理回调
-    void onTaskFinished(const DatabaseResult& result);
-
 private:
-    DatabaseExecutor& executor_;
-    QHash<QUuid, PendingRequest> pending_;
+    Router& router_;
     LogContext log_ { Logger::instance(), QStringLiteral("MySqlAuditLogRepository") }; // 日志上下文
 };

@@ -5,25 +5,9 @@
 #include <QUuid>
 #include <utility>
 
-MySqlAuthRepository::MySqlAuthRepository(DatabaseExecutor& executor, QObject* parent)
-    : QObject(parent)
-    , executor_(executor)
+MySqlAuthRepository::MySqlAuthRepository(Router& router)
+    : router_(router)
 {
-    connect(&executor_, &DatabaseExecutor::taskFinished, this, &MySqlAuthRepository::onTaskFinished);
-}
-// 处理数据库任务完成信号
-void MySqlAuthRepository::onTaskFinished(const DatabaseResult& result)
-{
-    auto ite = pending_.find(result.requestId);
-    if (ite == pending_.end()) {
-        return;
-    }
-    auto pending = std::move(ite.value());
-    pending_.erase(ite);
-    if (pending.owner.isNull())
-        return;
-    if (pending.handler)
-        pending.handler(result);
 }
 // 将数据库错误映射为应用错误
 AppError MySqlAuthRepository::mapDatabaseErrorToAppError(DatabaseError error) const
@@ -120,11 +104,8 @@ void MySqlAuthRepository::findCredentialByUserName(const QString& userName,
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
     task.requestId = QUuid::createUuid();
-    // 添加到pending_
-    pending_.insert(
-        task.requestId,
-        PendingRequest { ownerPtr,
-            [this, ownerPtr, callback = std::move(callback)](
+    // 提交任务到Router
+    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback)](
                 const DatabaseResult& result) {
                 if (ownerPtr.isNull() || !callback)
                     return;
@@ -166,8 +147,7 @@ void MySqlAuthRepository::findCredentialByUserName(const QString& userName,
                     return;
                 }
                 callback(FindCredentialResult { true, findCredentialResult.value(), std::nullopt });
-            } });
-    executor_.submitTask(task);
+            });
 }
 
 void MySqlAuthRepository::findCredentialByUserId(quint32 userId,
@@ -196,11 +176,7 @@ void MySqlAuthRepository::findCredentialByUserId(quint32 userId,
     task.statements.append(statement);
     task.requestId = QUuid::createUuid();
 
-    pending_.insert(
-        task.requestId,
-        PendingRequest {
-            ownerPtr,
-            [this, ownerPtr, callback = std::move(callback)](
+    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback)](
                 const DatabaseResult& result) {
                 if (ownerPtr.isNull() || !callback)
                     return;
@@ -242,6 +218,5 @@ void MySqlAuthRepository::findCredentialByUserId(quint32 userId,
                     return;
                 }
                 callback(FindCredentialResult { true, findCredentialResult.value(), std::nullopt });
-            } });
-    executor_.submitTask(task);
+            });
 }

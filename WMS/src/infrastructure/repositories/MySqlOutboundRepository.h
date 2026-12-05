@@ -1,23 +1,22 @@
 #pragma once
 #include "AppError.h"
-#include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IOutboundRepository.h"
 #include "Logger.h"
 #include "PageDto.h"
+#include "Router.h"
 #include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
-class MySqlOutboundRepository : public QObject, public IOutboundRepository {
-    Q_OBJECT
+class MySqlOutboundRepository : public IOutboundRepository {
 public:
     static int headerColumns;
     static int linesColumns;
     static int detailHeaderColumns;
     static int detailLineColumns;
-    explicit MySqlOutboundRepository(DatabaseExecutor& executor, QObject* parent = nullptr);
+    explicit MySqlOutboundRepository(Router& router);
     ~MySqlOutboundRepository() = default;
     // 创建草稿订单
     void createDraft(
@@ -77,12 +76,7 @@ public:
     static std::optional<OutboundOrderDetailLineDto> mapOutboundOrderDetailLine(
         const QStringList& columns,
         const QVariantList& row);
-private slots:
-    // 数据库任务完成
-    void onTaskFinished(const DatabaseResult& result);
-
 private:
-    DatabaseExecutor& executor_;
-    QHash<QUuid, PendingRequest> pending_;
+    Router& router_;
     LogContext log_ { Logger::instance(), QStringLiteral("MySqlOutboundRepository") }; // 日志上下文
 };

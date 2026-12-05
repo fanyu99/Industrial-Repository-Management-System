@@ -1,8 +1,8 @@
 #include "ServiceManager.h"
-#include "DatabaseExecutor.h"
+#include "Router.h"
 
-ServiceManager::ServiceManager ( SessionManager& session, DatabaseExecutor& executor )
-	: m_factory ( session, executor ) {
+ServiceManager::ServiceManager ( SessionManager& session, Router& router )
+	: m_factory ( session, router ) {
 	for (int i = 0; i < ServiceCount; ++i) {
 		appendService ( static_cast<ServiceType> ( i ) );
 	}

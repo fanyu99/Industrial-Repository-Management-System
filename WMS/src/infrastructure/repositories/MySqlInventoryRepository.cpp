@@ -7,29 +7,9 @@
 int MySqlInventoryRepository::balanceHeaderColumns = 8;
 int MySqlInventoryRepository::movementHeaderColumns = 16;
 
-MySqlInventoryRepository::MySqlInventoryRepository(DatabaseExecutor& executor_, QObject* parent)
-    : QObject(parent)
-    , executor(executor_)
+MySqlInventoryRepository::MySqlInventoryRepository(Router& router)
+    : router_(router)
 {
-    // 连接信号槽
-    connect(&executor_,
-        &DatabaseExecutor::taskFinished,
-        this,
-        &MySqlInventoryRepository::onTaskFinished);
-}
-// 任务完成,处理结果
-void MySqlInventoryRepository::onTaskFinished(const DatabaseResult& result)
-{
-    auto ite = pending_.find(result.requestId);
-    if (ite == pending_.end()) {
-        return;
-    }
-    auto pending = std::move(ite.value());
-    pending_.erase(ite);
-    if (pending.owner.isNull())
-        return;
-    if (pending.handler)
-        pending.handler(result);
 }
 // 列出余额
 void MySqlInventoryRepository::listBalances(const InventoryBalanceFilter& filter,
@@ -105,11 +85,10 @@ s.updated_at AS updatedAt
     statement2.parameters.insert("limit", request.pageSize);
     task.statements.append(statement2);
     // 包装回调函数
-    pending_.insert(task.requestId,
-        PendingRequest { ownerPtr,
-            [ownerPtr, request, callback = std::move(callback), this](
-                const DatabaseResult& result) {
-                if (ownerPtr.isNull() || !callback)
+    router_.submit(task, ownerPtr.data(),
+        [ownerPtr, request, callback = std::move(callback), this](
+            const DatabaseResult& result) {
+            if (ownerPtr.isNull() || !callback)
                     return;
                 if (!result.isSucceeded()) {
                     log_.error(QStringLiteral("查询库存余额数据库任务失败: %1 %2")
@@ -194,8 +173,7 @@ s.updated_at AS updatedAt
                 callback(BalancePageResult { true, page, std::nullopt });
             }
 
-        });
-    executor.submitTask(task);
+        );
 }
 
 // 列出流水
@@ -275,13 +253,10 @@ m.created_at AS createdAt
     task.statements.append(statement2);
 
     // 包装回调函数
-    pending_.insert(
-        task.requestId,
-        PendingRequest {
-            ownerPtr,
-            [ownerPtr, request, callback = std::move(callback), this](
-                const DatabaseResult& result) {
-                if (ownerPtr.isNull() || !callback)
+    router_.submit(task, ownerPtr.data(),
+        [ownerPtr, request, callback = std::move(callback), this](
+            const DatabaseResult& result) {
+            if (ownerPtr.isNull() || !callback)
                     return;
                 if (!result.isSucceeded()) {
                     log_.error(QStringLiteral("查询库存流水数据库任务失败: %1 %2")
@@ -381,8 +356,7 @@ m.created_at AS createdAt
                 page.page = request.page;
                 page.pageSize = request.pageSize;
                 callback(MovementPageResult { true, page, std::nullopt });
-            } });
-    executor.submitTask(task);
+            });
 }
 // 将枚举转换为数据库中的流水类型
 QString MySqlInventoryRepository::mapEnumToDatabaseType(MovementType type)

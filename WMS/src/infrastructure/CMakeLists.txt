@@ -4,6 +4,8 @@ qt_add_library(WmsInfrastructure STATIC
     database/DatabaseExecutor.h
     database/DatabaseWorker.cpp
     database/DatabaseWorker.h
+    database/Router.h
+    database/Router.cpp
 
     repositories/MySqlAuditLogRepository.cpp
     repositories/MySqlAuditLogRepository.h

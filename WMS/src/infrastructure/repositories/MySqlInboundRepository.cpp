@@ -8,13 +8,9 @@ int MySqlInboundRepository::linesColumns = 5;
 int MySqlInboundRepository::detailHeaderColumns = 12;
 int MySqlInboundRepository::detailLineColumns = 6;
 MySqlInboundRepository::MySqlInboundRepository(
-    DatabaseExecutor& executor,
-    QObject* parent)
-    : executor_ { executor }
-    , QObject(parent)
+    Router& router)
+    : router_ { router }
 {
-    // 连接任务执行器的taskFinished信号
-    connect(&executor_, &DatabaseExecutor::taskFinished, this, &MySqlInboundRepository::onTaskFinished);
 }
 // 映射数据库错误到应用错误
 AppError MySqlInboundRepository::mapDatabaseErrorToAppError(
@@ -207,22 +203,6 @@ std::optional<InboundOrderDetailLineDto> MySqlInboundRepository::mapInboundOrder
         return std::nullopt;
     return std::make_optional<InboundOrderDetailLineDto>(line);
 }
-// 执行器任务完成后处理结果
-void MySqlInboundRepository::onTaskFinished(const DatabaseResult& result)
-{
-    // 找到对应的请求和回调函数
-    auto ite = pending_.find(result.requestId);
-    if (ite == pending_.end()) {
-        return;
-    }
-    auto pending = std::move(ite.value());
-    pending_.erase(ite); // 移除
-    if (pending.owner.isNull())
-        return;
-    // 处理结果
-    if (pending.handler)
-        pending.handler(result);
-}
 // 根据ID查询入库订单
 void MySqlInboundRepository::findById(
     quint32 id,
@@ -270,7 +250,7 @@ void MySqlInboundRepository::findById(
 
     // 包装lambda回调函数处理查询结果
     // 提交任务到执行器
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), this, id](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this, id](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
@@ -386,8 +366,7 @@ void MySqlInboundRepository::findById(
                                                             true,
                                                             std::make_optional<InboundOrder>(order),
                                                             std::nullopt });
-                                                    } });
-    executor_.submitTask(task); // 最后提交任务
+                                                    });
 }
 // 根据编号查询入库订单
 void MySqlInboundRepository::findByOrderNo(
@@ -431,7 +410,7 @@ void MySqlInboundRepository::findByOrderNo(
     task.statements.append(statement2);
 
     // 包装lambda回调函数处理查询结果
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), orderNo = orderNo.trimmed(), this](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), orderNo = orderNo.trimmed(), this](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
@@ -543,8 +522,7 @@ void MySqlInboundRepository::findByOrderNo(
                                                             true,
                                                             std::make_optional<InboundOrder>(order),
                                                             std::nullopt });
-                                                    } });
-    executor_.submitTask(task);
+                                                    });
 }
 // 分页查询入库订单
 void MySqlInboundRepository::listOrders(
@@ -632,7 +610,7 @@ void MySqlInboundRepository::listOrders(
     task.statements.append(statement2);
 
     // 包装lambda回调函数
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, request, callback = std::move(callback), this](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, request, callback = std::move(callback), this](const DatabaseResult& result) {
                                                         if (ownerPtr.isNull() || !callback) {
                                                             return;
                                                         }
@@ -727,10 +705,7 @@ void MySqlInboundRepository::listOrders(
                                                             true,
                                                             page,
                                                             std::nullopt });
-                                                    } });
-
-    // 最后提交任务
-    executor_.submitTask(task);
+                                                    });
 }
 // 创建草稿订单(注意:需要生成有效的OrderNo和订单ID)
 void MySqlInboundRepository::createDraft(
@@ -837,7 +812,7 @@ void MySqlInboundRepository::createDraft(
     statementAudit.parameters.insert("warehouseId", order.warehouseId);
     task.statements.append(statementAudit);
     // 包装lambda函数
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), order, this, task](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), order, this, task](const DatabaseResult& result) {
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
@@ -960,9 +935,7 @@ void MySqlInboundRepository::createDraft(
                                                                 result.order.value(),
                                                                 std::nullopt });
                                                         });
-                                                    } });
-    // 提交任务
-    executor_.submitTask(task);
+                                                    });
 }
 // 确认订单
 // 1. 将订单状态更新为确认状态
@@ -1086,7 +1059,7 @@ void MySqlInboundRepository::confirmOrder(
     task.statements.append(statement4);
 
     // 提交任务,在回调中校验结果
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [this, id, ownerPtr, callback = std::move(callback)](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [this, id, ownerPtr, callback = std::move(callback)](const DatabaseResult& result) {
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
 
@@ -1206,9 +1179,7 @@ void MySqlInboundRepository::confirmOrder(
                                                                 std::nullopt,
                                                                 AppError::repositoryFailure(QStringLiteral("确认订单失败,订单状态异常")) });
                                                         });
-                                                    } });
-
-    executor_.submitTask(task);
+                                                    });
 }
 // 获取订单详情
 void MySqlInboundRepository::getOrderDetail(
@@ -1268,7 +1239,7 @@ FROM inbound_details i JOIN products p ON p.id = i.product_id WHERE i.order_id =
     task.requestId = QUuid::createUuid();
     task.statements.append(statement1);
     task.statements.append(statement2);
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
@@ -1363,7 +1334,5 @@ FROM inbound_details i JOIN products p ON p.id = i.product_id WHERE i.order_id =
                                                                 true,
                                                                 detailHeader.value(),
                                                                 std::nullopt });
-                                                    } });
-    // 最后提交任务
-    executor_.submitTask(task);
+                                                    });
 }

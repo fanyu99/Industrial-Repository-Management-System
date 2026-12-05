@@ -3,6 +3,8 @@
 这是一个基于QtWidget构建的MySQL作为数据库的仓库管理系统的客户端页面
 ---
 # 后续的更改：
+- 在repository层添加中间层进行管理数据库执行结果：中间层使用一个QHash<QUuid,IRepository*（借用指针）>存储对应任务（结果）以及repository的关联，然后通过信号槽进行发送结果给对应的repository，这样repository不需要保存一个pendingRequest以及executor；由这个中间层管理executor生命周期，然后repository内部创建数据库任务给中间层，然后中间层提交给executor执行，中间层后面收到结果信号后将结果发送给对应的repository即可;
+- 中间层目前仅传入任务以及lambda回调，按照当前的回调思路进行处理结果；后续将统一改为各自repository对应的reply（继承抽象接口IReply）进行处理数据库任务结果（保存上下文，然后接收到完成结果的信号后处理结果），中间层保存QHash<QUuid,IReply*>即可，每当收到executor的完成信号就调用对应结果的IReply的handle函数处理结果即可；
 - 重构各层的信号机制、回调机制、结果返回机制
 - 添加大量数据下的AbstractModel的优化设计
 - 添加库存的扇形图显示以及库存告警
@@ -84,6 +86,7 @@
 - 各个Service内部使用智能指针包装Repository*，析构时自动释放Repository对象
 - 工厂RepositoryFactory创建对应Repository的对象指针，并将指针交给各个Service，Service直接获取对象的所有权，管理其生命周期
 - 添加ServiceFactory创建Service对象指针IService*，然后交给ServiceManager进行管理生命周期
+- worker生命周期由executor管理，executor使用智能指针管理worker生命周期，析构时自动释放worker
 
 # MySQL事务的回滚逻辑以及并发
 

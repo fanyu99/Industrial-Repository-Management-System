@@ -8,7 +8,7 @@
 // 返回的对象指针所有权交给ServiceManager，由其统一管理生命周期
 class ServiceFactory {
 public:
-  ServiceFactory(SessionManager &session, DatabaseExecutor &executor);
+  ServiceFactory(SessionManager &session, Router &router);
   ServiceFactory(const ServiceFactory &) = delete;
   ServiceFactory &operator=(const ServiceFactory &) = delete;
   ~ServiceFactory() = default;

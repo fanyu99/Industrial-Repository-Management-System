@@ -1,11 +1,11 @@
 #pragma once
 #include "IRepositoryFactory.h"
-#include "DatabaseExecutor.h"
+#include "Router.h"
 // 工厂
 // 创建的对象指针所有权交给对应的Service，Service内部管理其生命周期
 class MySqlRepositoryFactory : public IRepositoryFactory {
 public:
-	MySqlRepositoryFactory ( DatabaseExecutor& dbExecutor );
+	MySqlRepositoryFactory ( Router& router );
 	~MySqlRepositoryFactory () = default;
 	IAuthRepository* createAuthRepository () override;
 	IInventoryRepository* createInventoryRepository () override;
@@ -16,5 +16,5 @@ public:
 	IAuditLogRepository* createAuditLogRepository () override;
 
 private:
-	DatabaseExecutor& m_dbExecutor; // 任务执行器
+	Router& m_router; // 结果路由中间层
 };

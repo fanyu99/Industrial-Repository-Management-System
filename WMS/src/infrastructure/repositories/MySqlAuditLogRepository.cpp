@@ -3,28 +3,11 @@
 #include <QStringList>
 #include <QVariantMap>
 
-MySqlAuditLogRepository::MySqlAuditLogRepository(DatabaseExecutor& executor, QObject* parent)
-    : QObject(parent)
-    , executor_(executor)
+MySqlAuditLogRepository::MySqlAuditLogRepository(Router& router)
+    : router_(router)
 {
-    // 连接任务执行器的taskFinished信号
-    connect(&executor_, &DatabaseExecutor::taskFinished, this, &MySqlAuditLogRepository::onTaskFinished);
 }
 
-// 任务完成,处理结果
-void MySqlAuditLogRepository::onTaskFinished(const DatabaseResult& result)
-{
-    auto ite = pending_.find(result.requestId);
-    if (ite == pending_.end()) {
-        return;
-    }
-    auto pending = std::move(ite.value());
-    pending_.erase(ite);
-    if (pending.owner.isNull())
-        return;
-    if (pending.handler)
-        pending.handler(result);
-}
 
 // 通过外界的上下文构建对应的插入审计语句
 DatabaseStatement MySqlAuditLogRepository::buildInsertStatement(const AuditLogEntry& entry)
@@ -132,9 +115,7 @@ a.created_at AS createdAt
     statement2.parameters.insert("limit", pageRequest.pageSize);
     task.statements.append(statement2);
     // 包装回调函数
-    pending_.insert(task.requestId,
-        PendingRequest { ownerPtr,
-            [ownerPtr, pageRequest, callback = std::move(callback), this](
+    router_.submit(task, ownerPtr.data(), [ownerPtr, pageRequest, callback = std::move(callback), this](
                 const DatabaseResult& result) {
                 if (ownerPtr.isNull() || !callback)
                     return;
@@ -220,8 +201,7 @@ a.created_at AS createdAt
                 page.page = pageRequest.page;
                 page.pageSize = pageRequest.pageSize;
                 callback(AuditLogPageResult { true, page, std::nullopt });
-            } });
-    executor_.submitTask(task);
+            });
 }
 
 // 将数据库错误映射为应用错误

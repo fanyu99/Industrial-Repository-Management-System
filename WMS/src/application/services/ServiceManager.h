@@ -10,7 +10,7 @@
 class ServiceManager : public QObject {
   Q_OBJECT
 public:
-  ServiceManager(SessionManager &session, DatabaseExecutor &executor);
+  ServiceManager(SessionManager &session, Router &router);
   ServiceManager(const ServiceManager &) = delete;
   ServiceManager &operator=(const ServiceManager &) = delete;
   ~ServiceManager() = default;

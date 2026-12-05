@@ -1,7 +1,7 @@
 #include "ConfigManager.h"
-#include "DatabaseExecutor.h"
 #include "Logger.h"
 #include "Mainwindow.h"
+#include "Router.h"
 #include "ServiceManager.h"
 #include "SessionManager.h"
 #include <QApplication>
@@ -56,24 +56,24 @@ int main(int argc, char *argv[]) {
   DatabaseConfig databaseConfig = configManager.loadDatabaseConfig();
   LoginConfig loginConfig = configManager.loadLoginConfig();
 
-  // DatabaseExecutor
-  DatabaseExecutor databaseExecutor(databaseConfig);
+  // Router(中间层:管理数据库执行结果路由与executor生命周期)
+  Router router(databaseConfig);
 
   // SessionManager / ServiceManager
   SessionManager sessionManager;
-  ServiceManager serviceManager(sessionManager, databaseExecutor);
+  ServiceManager serviceManager(sessionManager, router);
 
   // Mainwindow
   std::unique_ptr<Mainwindow> window;
 
   // 数据库连接成功,启动窗口
-  QObject::connect(&databaseExecutor, &DatabaseExecutor::ready, [&] {
+  QObject::connect(&router, &Router::ready, [&] {
     window = std::make_unique<Mainwindow>(serviceManager, loginConfig);
     // 主窗口构造函数内处理登录对话框，登录成功后才显示自己
   });
 
   // 失败返回
-  QObject::connect(&databaseExecutor, &DatabaseExecutor::startupFailed,
+  QObject::connect(&router, &Router::startupFailed,
                    [&](const DatabaseError &error) {
                      logger.error(QStringLiteral("main"),
                                   QStringLiteral("数据库启动失败: %1 %2")

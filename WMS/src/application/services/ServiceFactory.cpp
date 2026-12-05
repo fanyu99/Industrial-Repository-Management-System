@@ -7,9 +7,8 @@
 #include "OutboundService.h"
 #include "ProductService.h"
 
-ServiceFactory::ServiceFactory(SessionManager &session,
-                               DatabaseExecutor &executor)
-    : m_session(session), m_repositoryFactory(executor) {}
+ServiceFactory::ServiceFactory(SessionManager &session, Router &router)
+    : m_session(session), m_repositoryFactory(router) {}
 
 IService *ServiceFactory::createService(ServiceType type) {
   switch (type) {

@@ -1,11 +1,11 @@
 // 真实的MySqlProductRepository
 #pragma once
 #include "AppError.h"
-#include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IProductRepository.h"
 #include "Logger.h"
 #include "PageDto.h"
+#include "Router.h"
 #include <QHash>
 #include <QObject>
 #include <QPointer>
@@ -16,11 +16,9 @@
 #include <utility>
 // 待处理请求上下文
 
-class MySqlProductRepository : public QObject, public IProductRepository {
-  Q_OBJECT
+class MySqlProductRepository : public IProductRepository {
 public:
-  explicit MySqlProductRepository(DatabaseExecutor &executor,
-                                  QObject *parent = nullptr);
+  explicit MySqlProductRepository(Router &router);
   ~MySqlProductRepository() = default;
 
   // 列出产品
@@ -45,19 +43,13 @@ public:
 
   // 将数据库错误映射为应用错误
   static AppError mapDatabaseErrorToAppError(const DatabaseError &error);
-private slots:
-  // 数据库任务完成
-  void onTaskFinished(const DatabaseResult &result);
-
 private:
   // 通过ID查找产品
   void findById(quint32 id, QObject *owner, OperateCallback callback);
   // 映射产品行到产品
   static std::optional<Product> mapProductRow(const QStringList &columns,
                                               const QVariantList &row);
-  DatabaseExecutor &executor_;
-  // 待处理请求,通过id查找对应的任务
-  QHash<QUuid, PendingRequest> pending_;
+  Router &router_;
   // 日志上下文
   LogContext log_ { Logger::instance(),
                     QStringLiteral("MySqlProductRepository") };

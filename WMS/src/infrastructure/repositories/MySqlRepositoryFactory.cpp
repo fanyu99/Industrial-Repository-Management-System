@@ -7,37 +7,37 @@
 #include "MySqlOutboundRepository.h"
 #include "MySqlProductRepository.h"
 
-MySqlRepositoryFactory::MySqlRepositoryFactory ( DatabaseExecutor& dbExecutor )
-	: m_dbExecutor ( dbExecutor ) {
+MySqlRepositoryFactory::MySqlRepositoryFactory ( Router& router )
+	: m_router ( router ) {
 }
 
 
 IAuthRepository* MySqlRepositoryFactory::createAuthRepository () {
-	return new MySqlAuthRepository ( m_dbExecutor );
+	return new MySqlAuthRepository ( m_router );
 }
 
 IInventoryRepository* MySqlRepositoryFactory::createInventoryRepository () {
-	return new MySqlInventoryRepository ( m_dbExecutor );
+	return new MySqlInventoryRepository ( m_router );
 }
 
 IInboundRepository* MySqlRepositoryFactory::createInboundRepository () {
-	return new MySqlInboundRepository ( m_dbExecutor );
+	return new MySqlInboundRepository ( m_router );
 }
 
 IOutboundRepository* MySqlRepositoryFactory::createOutboundRepository () {
-	return new MySqlOutboundRepository ( m_dbExecutor );
+	return new MySqlOutboundRepository ( m_router );
 }
 
 IProductRepository* MySqlRepositoryFactory::createProductRepository () {
-	return new MySqlProductRepository ( m_dbExecutor );
+	return new MySqlProductRepository ( m_router );
 }
 
 IMasterDataRepository* MySqlRepositoryFactory::createMasterDataRepository () {
-	return new MySqlMasterDataRepository ( m_dbExecutor );
+	return new MySqlMasterDataRepository ( m_router );
 }
 
 IAuditLogRepository* MySqlRepositoryFactory::createAuditLogRepository () {
-	return new MySqlAuditLogRepository ( m_dbExecutor );
+	return new MySqlAuditLogRepository ( m_router );
 }
 
 
