@@ -1,9 +1,10 @@
 #include "AuthServices.h"
 #include "IAuthRepository.h"
 #include "PasswordHasher.h"
+#include <utility>
 
 AuthService::AuthService(
-    IAuthRepository& repository,
+    IAuthRepository* repository,
     SessionManager& sessionManager,
     QObject* parent)
     : repository_ { repository }
@@ -30,6 +31,7 @@ std::optional<AuthenticatedUser> AuthService::currentUser() const
 std::optional<AppError> AuthService::authorize(Permission permission) const
 {
     if (!isAuthenticated()) {
+        log_.warning(QStringLiteral("权限校验失败: 用户未登录"));
         return AppError {
             AppErrorCategory::Auth,
             AppErrorCode::NotAuthenticated,
@@ -37,6 +39,7 @@ std::optional<AppError> AuthService::authorize(Permission permission) const
         };
     }
     if (!hasPermission(permission)) {
+        log_.warning(QStringLiteral("权限校验失败: 权限不足"));
         return AppError::permissionDenied();
     }
     return std::nullopt;
@@ -84,7 +87,7 @@ void AuthService::login(const QString& userName, const QString& password, QObjec
         return;
     }
     // 使用repository接口findCredentialByUserName()获取认证凭证记录
-    repository_.findCredentialByUserName(
+    repository_->findCredentialByUserName(
         userName,
         owner,
         [this, ownerPtr, password, callback = std::move(callback)](
@@ -94,6 +97,8 @@ void AuthService::login(const QString& userName, const QString& password, QObjec
                 return;
             // 如果查询失败
             if (repoResult.error.has_value()) {
+                log_.error(QStringLiteral("login 失败: 查询认证凭证异常: %1")
+                               .arg(repoResult.error.value().errorMessage));
                 if (callback != nullptr)
                     callback(LoginResult {
                         false,
@@ -103,6 +108,7 @@ void AuthService::login(const QString& userName, const QString& password, QObjec
             }
             // 如果未找到认证凭证记录
             if (!repoResult.credential.has_value()) {
+                log_.warning(QStringLiteral("login 失败: 用户名或密码错误"));
                 if (callback != nullptr)
                     callback(LoginResult {
                         false,
@@ -113,6 +119,8 @@ void AuthService::login(const QString& userName, const QString& password, QObjec
             const auto& record = repoResult.credential.value();
             // 如果未激活
             if (!record.active) {
+                log_.warning(QStringLiteral("login 失败: 用户已被禁用 userName=%1")
+                                 .arg(record.userName));
                 if (callback != nullptr) {
                     callback(LoginResult {
                         false,
@@ -124,6 +132,9 @@ void AuthService::login(const QString& userName, const QString& password, QObjec
             PasswordHasher hasher;
             auto passwordValid = hasher.verifyPassword(password, record.passwordHashRecord);
             if (passwordValid != PasswordVerifyError::None) {
+                log_.warning(QStringLiteral("login 失败: 密码校验未通过 userName=%1, error=%2")
+                                 .arg(record.userName)
+                                 .arg(static_cast<int>(passwordValid)));
                 if (callback != nullptr)
                     callback(LoginResult {
                         false,
@@ -142,6 +153,11 @@ void AuthService::login(const QString& userName, const QString& password, QObjec
         });
 }
 // 登出
+void AuthService::clearCurrentUser()
+{
+    sessionManager_.clearCurrentUser();
+}
+
 void AuthService::logout()
 {
     sessionManager_.endSession();

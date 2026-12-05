@@ -10,6 +10,7 @@ PasswordHash::hashPassword()用作入口
 */
 
 #pragma once
+#include "Logger.h"
 #include "PasswordHashTypes.h"
 #include <QByteArray>
 #include <QPair>
@@ -27,4 +28,5 @@ public:
     PasswordRehashResult needRehash(const PasswordHashRecord& oldRecord, const PasswordHashPolicy& nowPolicy) const; // 判断旧记录是否需要升级重hash
 private:
     QByteArray generateSalt(const PasswordHashPolicy& policy) const; // 生成随机盐
+    LogContext log_ { Logger::instance(), QStringLiteral("PasswordHasher") }; // 日志上下文
 };

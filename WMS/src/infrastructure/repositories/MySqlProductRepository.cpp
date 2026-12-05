@@ -2,13 +2,9 @@
 #include "MySqlAuditLogRepository.h"
 // TODO: createProduct等
 MySqlProductRepository::MySqlProductRepository(
-    DatabaseExecutor& executor,
-    QObject* parent)
-    : executor_(executor)
-    , QObject(parent)
+    Router& router)
+    : router_(router)
 {
-    // 连接任务执行器的taskFinished信号
-    connect(&executor_, &DatabaseExecutor::taskFinished, this, &MySqlProductRepository::onTaskFinished);
 }
 // 通过ID查找产品
 // 1. 校验参数
@@ -39,7 +35,7 @@ void MySqlProductRepository::findById(
     task.statements.append(statement);
     // 将callback存入到pending上下文
     // 上下文添加处理结果回调(将任务执行完成后的结果进行映射处理为产品信息,并调用另一个回调函数进行返回这个结果),最顶层的调用者就收到了ProductOperationResult结果
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), id](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), id, this](const DatabaseResult& result) {
                                                         // 校验结果
                                                         if (ownerPtr.isNull() || !callback) {
                                                             return;
@@ -52,6 +48,8 @@ void MySqlProductRepository::findById(
                                                             return;
                                                         }
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("findById 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(ProductOperationResult {
                                                                 false,
                                                                 std::nullopt,
@@ -89,9 +87,7 @@ void MySqlProductRepository::findById(
                                                         }
                                                         // 映射成功,调用回调函数返回产品相关信息
                                                         callback(ProductOperationResult { true, product.value(), std::nullopt });
-                                                    } });
-    // 提交任务到执行器Executor
-    executor_.submitTask(task);
+                                                    });
 }
 
 // 列出产品
@@ -149,17 +145,15 @@ void MySqlProductRepository::listProducts(
     // 包装lambda回调函数,处理查询结果
 
     // 提交任务到执行器Executor
-    pending_.insert(
-        task.requestId,
-        PendingRequest {
-            ownerPtr,
-            [ownerPtr, request, callback = std::move(callback_)](const DatabaseResult& result) { // 回调函数处理数据库查询结果
+    router_.submit(task, ownerPtr.data(), [ownerPtr, request, callback = std::move(callback_), this](const DatabaseResult& result) { // 回调函数处理数据库查询结果
                 // 校验参数
                 if (ownerPtr.isNull() || !callback) {
                     return;
                 }
                 // 如果查询失败
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("listProducts 数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(ProductPageResult {
                         false,
                         {}, mapDatabaseErrorToAppError(result.error) });
@@ -227,9 +221,7 @@ void MySqlProductRepository::listProducts(
                 page.pageSize = request.pageSize;
                 callback(ProductPageResult { true, page, std::nullopt });
 
-            } });
-
-    executor_.submitTask(task); // 最后提交任务
+            });
 }
 // 列出产品选项(默认仅激活)
 void MySqlProductRepository::listProductOptions(
@@ -256,10 +248,12 @@ void MySqlProductRepository::listProductOptions(
     task.requestId = QUuid::createUuid();
 
     //添加到pendign_
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback)](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("listProductOptions 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(ProductOptionsResult {
                                                                 false,
                                                                 {},
@@ -291,10 +285,7 @@ void MySqlProductRepository::listProductOptions(
    callback(ProductOptionsResult {true,productOptions,std::nullopt  });
    
     }
-    });
-
-    // 最后提交任务
-    executor_.submitTask(task);
+    );
 
 }
 // 通过编码查找产品
@@ -330,17 +321,15 @@ void MySqlProductRepository::findByCode(
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
     // 提交任务并获取任务id
-    pending_.insert(
-        task.requestId,
-        PendingRequest {
-            ownerPtr,
-            [ownerPtr, callback = std::move(callback)](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
                 // 校验结果
                 if (ownerPtr.isNull() || !callback) {
                     return;
                 }
 
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("findByCode 数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(ProductOperationResult {
                         false,
                         std::nullopt,
@@ -377,9 +366,7 @@ void MySqlProductRepository::findByCode(
                 }
                 // 映射成功,调用回调函数返回产品相关信息
                 callback(ProductOperationResult { true, product.value(), std::nullopt });
-            } });
-    // 提交任务到执行器Executor
-    executor_.submitTask(task);
+            });
 }
 //  创建产品
 void MySqlProductRepository::createProduct(
@@ -452,11 +439,7 @@ void MySqlProductRepository::createProduct(
     task.statements.append(statementSaveId);
     task.statements.append(statementAudit);
     // 添加异步任务到队列
-    pending_.insert(
-        task.requestId,
-        PendingRequest {
-            ownerPtr,
-            [this, ownerPtr, callback = std::move(callback_), product](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback_), product](const DatabaseResult& result) {
                 // 校验参数
                 if (ownerPtr.isNull() || !callback) {
                     return;
@@ -464,6 +447,8 @@ void MySqlProductRepository::createProduct(
 
                 // 如果语句失败
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("createProduct 数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(ProductOperationResult {
                         false,
                         std::nullopt,
@@ -534,9 +519,7 @@ void MySqlProductRepository::createProduct(
                             findResult.product.value(),
                             std::nullopt });
                     });
-            } });
-    // 提交任务
-    executor_.submitTask(task);
+            });
 }
 
 // 更新产品
@@ -596,14 +579,16 @@ void MySqlProductRepository::updateProduct(
     task.type = DatabaseTaskType::Transaction;
     task.statements.append(statement);
     task.statements.append(statementAudit);
-    // 加入异步回调函数到pending_中
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [this, ownerPtr, callback = std::move(callback_), product](const DatabaseResult& result) {
+    // 提交任务与回调到Router
+    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback_), product](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback) {
                                                             return;
                                                         }
 
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("updateProduct 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(ProductOperationResult {
                                                                 false,
                                                                 std::nullopt,
@@ -665,9 +650,7 @@ void MySqlProductRepository::updateProduct(
                                                         });
                                                     }
 
-                                    });
-    // 提交任务
-    executor_.submitTask(task);
+                                    );
 }
 
 // 设置产品状态
@@ -714,17 +697,15 @@ void MySqlProductRepository::setProductActive(
     task.type = DatabaseTaskType::Transaction;
     task.statements.append(statement);
     task.statements.append(statementAudit);
-    // 添加到pending_
-    pending_.insert(
-        task.requestId,
-        PendingRequest {
-            ownerPtr,
-            [this, ownerPtr, callback = std::move(callback), id](const DatabaseResult& result) {
+    // 提交任务到Router
+    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback), id](const DatabaseResult& result) {
                 if (ownerPtr.isNull() || !callback) {
                     return;
                 }
 
                 if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("setProductActive 数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
                     callback(mapDatabaseErrorToAppError(result.error));
                     return;
                 }
@@ -771,26 +752,7 @@ void MySqlProductRepository::setProductActive(
 
                         callback(std::nullopt);
                     });
-            } });
-
-    // 提交任务
-    executor_.submitTask(task);
-}
-// 执行器任务完成后处理结果
-void MySqlProductRepository::onTaskFinished(const DatabaseResult& result)
-{
-    // 找到对应的请求和回调函数
-    auto ite = pending_.find(result.requestId);
-    if (ite == pending_.end()) {
-        return;
-    }
-    auto pending = std::move(ite.value());
-    pending_.erase(ite); // 移除
-    if (pending.owner.isNull())
-        return;
-    // 处理结果
-    if (pending.handler)
-        pending.handler(result);
+            });
 }
 // 映射数据库错误到应用错误
 AppError MySqlProductRepository::mapDatabaseErrorToAppError(const DatabaseError& error)

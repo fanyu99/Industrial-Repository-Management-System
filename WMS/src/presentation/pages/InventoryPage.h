@@ -12,6 +12,7 @@
 #include "InventoryMovementDetailDialog.h"
 #include "InventoryService.h"
 #include "InventoryTableModel.h"
+#include "Logger.h"
 #include "MasterDataService.h"
 #include "PageDto.h"
 #include "PageNavigator.h"
@@ -100,4 +101,5 @@ private:
     std::optional<InventoryBalanceListItemDto> selectedBalanceDto() const;
     void updateActions();
     QString errorToTitle(const AppError& error) const;
+    LogContext log_ { Logger::instance(), QStringLiteral("InventoryPage") }; // 日志上下文
 };

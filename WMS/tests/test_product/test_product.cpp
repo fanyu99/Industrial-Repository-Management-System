@@ -13,12 +13,14 @@
 #include <QObject>
 #include <QTimer>
 #include <QtTest/QTest>
+#include <memory>
+#include <utility>
 
 class TestProductService : public QObject {
     Q_OBJECT
 
 private:
-    FakeProductRepository repository_;
+    FakeProductRepository* repository_{nullptr};
     SessionManager sessionManager_;
     ProductService* service_;
 
@@ -89,6 +91,7 @@ private:
 private slots:
     void initTestCase()
     {
+        repository_ = new FakeProductRepository();
         service_ = new ProductService(repository_, sessionManager_);
     }
 
@@ -96,11 +99,12 @@ private slots:
     {
         delete service_;
         service_ = nullptr;
+        repository_ = nullptr;
     }
 
     void init()
     {
-        repository_.clear();
+        repository_->clear();
         logout();
     }
 

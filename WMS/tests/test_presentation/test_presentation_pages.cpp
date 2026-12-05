@@ -53,6 +53,7 @@
 #include <QTimer>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
+#include <memory>
 
 #include "ConfigManager.h"
 #include "DatabaseExecutor.h"
@@ -321,18 +322,20 @@ private slots:
 
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(*masterDataRepo_, *sessionManager_, this);
-        productService_ = new ProductService(*repository_, *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
+        productService_ = new ProductService(repository_, *sessionManager_, this);
         tableModel_ = new ProductTableModel(this);
     }
 
     void cleanupTestCase()
     {
-        delete repository_;
-        repository_ = nullptr;
+        delete productService_;
+        productService_ = nullptr;
+        delete masterDataService_;
+        masterDataService_ = nullptr;
         delete executor_;
         executor_ = nullptr;
-        delete masterDataRepo_;
+        repository_ = nullptr;
         masterDataRepo_ = nullptr;
         // 其余对象为 this 的子对象,由 Qt 父子关系自动释放
     }
@@ -1217,21 +1220,24 @@ private slots:
 
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(*masterDataRepo_, *sessionManager_, this);
-        productService_ = new ProductService(*productRepo_, *sessionManager_, this);
-        outboundService_ = new OutboundService(*repository_, *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
+        productService_ = new ProductService(productRepo_, *sessionManager_, this);
+        outboundService_ = new OutboundService(repository_, *sessionManager_, this);
         tableModel_ = new OutboundTableModel(this);
     }
 
     void cleanupTestCase()
     {
-        delete repository_;
-        repository_ = nullptr;
-        delete productRepo_;
-        productRepo_ = nullptr;
+        delete outboundService_;
+        outboundService_ = nullptr;
+        delete productService_;
+        productService_ = nullptr;
+        delete masterDataService_;
+        masterDataService_ = nullptr;
         delete executor_;
         executor_ = nullptr;
-        delete masterDataRepo_;
+        repository_ = nullptr;
+        productRepo_ = nullptr;
         masterDataRepo_ = nullptr;
     }
 
@@ -1606,12 +1612,12 @@ private slots:
 
     void test_ErrorClassification_TitlesByCategory()
     {
-        QCOMPARE(captureErrorTitle(AppError::permissionDenied()), QStringLiteral("权限不足"));
-        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("x") }), QStringLiteral("验证错误"));
-        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::Auth, AppErrorCode::NotAuthenticated, QStringLiteral("x") }), QStringLiteral("认证错误"));
-        QCOMPARE(captureErrorTitle(AppError::repositoryFailure(QStringLiteral("x"))), QStringLiteral("数据库(repository)错误"));
-        QCOMPARE(captureErrorTitle(AppError::databaseFailure(QStringLiteral("x"))), QStringLiteral("数据库(Database)错误"));
-        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::System, AppErrorCode::UnknownError, QStringLiteral("x") }), QStringLiteral("系统错误"));
+        QCOMPARE(captureErrorTitle(AppError::permissionDenied()), QStringLiteral("OutboundPage：权限不足"));
+        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("x") }), QStringLiteral("OutboundPage：验证错误"));
+        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::Auth, AppErrorCode::NotAuthenticated, QStringLiteral("x") }), QStringLiteral("OutboundPage：认证错误"));
+        QCOMPARE(captureErrorTitle(AppError::repositoryFailure(QStringLiteral("x"))), QStringLiteral("OutboundPage：数据库(repository)错误"));
+        QCOMPARE(captureErrorTitle(AppError::databaseFailure(QStringLiteral("x"))), QStringLiteral("OutboundPage：数据库(Database)错误"));
+        QCOMPARE(captureErrorTitle(AppError { AppErrorCategory::System, AppErrorCode::UnknownError, QStringLiteral("x") }), QStringLiteral("OutboundPage：系统错误"));
     }
 
     void test_ConfirmButtonDisabled_WhenOrderNotDraft()
@@ -1849,21 +1855,24 @@ private slots:
 
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(*masterDataRepo_, *sessionManager_, this);
-        productService_ = new ProductService(*productRepo_, *sessionManager_, this);
-        inboundService_ = new InboundService(*repository_, *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
+        productService_ = new ProductService(productRepo_, *sessionManager_, this);
+        inboundService_ = new InboundService(repository_, *sessionManager_, this);
         tableModel_ = new InboundTableModel(this);
     }
 
     void cleanupTestCase()
     {
-        delete repository_;
-        repository_ = nullptr;
-        delete productRepo_;
-        productRepo_ = nullptr;
+        delete inboundService_;
+        inboundService_ = nullptr;
+        delete productService_;
+        productService_ = nullptr;
+        delete masterDataService_;
+        masterDataService_ = nullptr;
         delete executor_;
         executor_ = nullptr;
-        delete masterDataRepo_;
+        repository_ = nullptr;
+        productRepo_ = nullptr;
         masterDataRepo_ = nullptr;
     }
 

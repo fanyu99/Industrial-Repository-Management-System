@@ -14,7 +14,6 @@ InboundOrderDetailDialog::InboundOrderDetailDialog(QWidget* parent)
     , ui(new Ui::InboundOrderDetailDialog)
 {
     ui->setupUi(this);
-    this->setAttribute(Qt::WA_DeleteOnClose); // 自动销毁
     // 初始化部件
     mainLayout = ui->mainLayout;
     formLayout = ui->formLayout;

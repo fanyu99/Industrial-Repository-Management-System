@@ -3,7 +3,7 @@
 #include <QPointer>
 #include <optional>
 #include <utility>
-InboundService::InboundService(IInboundRepository& repository, SessionManager& sessionManager,
+InboundService::InboundService(IInboundRepository* repository, SessionManager& sessionManager,
     QObject* parent)
     : repository_(repository)
     , sessionManager_(sessionManager)
@@ -17,6 +17,11 @@ AuditContext InboundService::buildAuditContext() const noexcept
         return {};
     }
     return { user->userName, user->id };
+}
+// 是否认证
+bool InboundService::isAuthenticated() const
+{
+    return sessionManager_.isAuthenticated();
 }
 // 设置当前用户
 void InboundService::setCurrentUser(const AuthenticatedUser& user)
@@ -43,6 +48,7 @@ bool InboundService::hasPermission(
 std::optional<AppError> InboundService::authorize(Permission permission) const noexcept
 {
     if (!sessionManager_.isAuthenticated()) {
+        log_.warning(QStringLiteral("权限校验失败: 用户未登录"));
         return AppError {
             AppErrorCategory::Auth,
             AppErrorCode::NotAuthenticated,
@@ -50,6 +56,7 @@ std::optional<AppError> InboundService::authorize(Permission permission) const n
         };
     }
     if (!hasPermission(permission)) {
+        log_.warning(QStringLiteral("权限校验失败: 权限不足"));
         return AppError::permissionDenied();
     }
     return std::nullopt;
@@ -221,17 +228,22 @@ void InboundService::listOrders(
         return;
     }
     // 查找并回调
-    repository_.listOrders(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const InboundPageResult& result) {
+    repository_->listOrders(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const InboundPageResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("订单查找时出现未知错误") };
+            log_.error(QStringLiteral("listOrders 失败: %1").arg(error.errorMessage));
             callback(InboundPageResult {
                 false,
                 PageResult<InboundOrderListItemDto> {},
-                result.error.has_value() ? result.error : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("订单查找时出现未知错误") } });
+                error });
             return;
         }
         if (result.error.has_value()) {
+            log_.error(QStringLiteral("listOrders 失败: %1").arg(result.error.value().errorMessage));
             callback(InboundPageResult { false, PageResult<InboundOrderListItemDto> {}, result.error });
             return;
         }
@@ -294,6 +306,8 @@ void InboundService::createDraft(
     // 组装订单
     const auto requestToOrderResult = requestToOrder(request);
     if (requestToOrderResult.error.has_value()) {
+        log_.warning(QStringLiteral("createDraft 失败: %1")
+                         .arg(requestToOrderResult.error.value().errorMessage));
         callback(InboundOperationResult {
             false,
             std::nullopt,
@@ -313,17 +327,22 @@ void InboundService::createDraft(
     // 创建草稿订单(是否存在由repository判断)
     const InboundOrder order = requestToOrderResult.order.value();
     const auto auditCtx = buildAuditContext();
-    repository_.createDraft(order, auditCtx, ownerPtr.data(), [ownerPtr, callback](const InboundOperationResult& result) {
+    repository_->createDraft(order, auditCtx, ownerPtr.data(), [ownerPtr, callback, this](const InboundOperationResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("订单创建时出现未知错误") };
+            log_.error(QStringLiteral("createDraft 失败: %1").arg(error.errorMessage));
             callback(InboundOperationResult {
                 false,
                 std::nullopt,
-                result.error.has_value() ? result.error : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("订单创建时出现未知错误") } });
+                error });
             return;
         }
         if (result.error.has_value()) {
+            log_.error(QStringLiteral("createDraft 失败: %1").arg(result.error.value().errorMessage));
             callback(InboundOperationResult {
                 false,
                 std::nullopt,
@@ -331,6 +350,7 @@ void InboundService::createDraft(
             return;
         }
         if (!result.order.has_value()) {
+            log_.error(QStringLiteral("createDraft 失败: 订单创建后未返回有效数据"));
             callback(InboundOperationResult {
                 false,
                 std::nullopt,
@@ -463,6 +483,7 @@ void InboundService::confirmOrder(
     }
     const auto auditCtx = buildAuditContext();
     if (auditCtx.operatorId == 0) {
+        log_.warning(QStringLiteral("confirmOrder 失败: 当前用户未认证"));
         callback(InboundOperationResult {
             false,
             std::nullopt,
@@ -473,17 +494,22 @@ void InboundService::confirmOrder(
         return;
     }
     // 直接确认(取消查询时带来的竟态问题)
-    repository_.confirmOrder(id, auditCtx, ownerPtr.data(), [ownerPtr, callback](const InboundOperationResult& result) {
+    repository_->confirmOrder(id, auditCtx, ownerPtr.data(), [ownerPtr, callback, this](const InboundOperationResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("确认订单时出现未知错误") };
+            log_.error(QStringLiteral("confirmOrder 失败: %1").arg(error.errorMessage));
             callback(InboundOperationResult {
                 false,
                 std::nullopt,
-                result.error.has_value() ? result.error : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("确认订单时出现未知错误") } });
+                error });
             return;
         }
         if (result.error.has_value()) {
+            log_.error(QStringLiteral("confirmOrder 失败: %1").arg(result.error.value().errorMessage));
             callback(InboundOperationResult {
                 false,
                 std::nullopt,
@@ -491,6 +517,7 @@ void InboundService::confirmOrder(
             return;
         }
         if (!result.order.has_value()) {
+            log_.error(QStringLiteral("confirmOrder 失败: 确认订单后未返回有效数据"));
             callback(InboundOperationResult {
                 false,
                 std::nullopt,
@@ -542,17 +569,23 @@ void InboundService::getOrderDetail(
         return;
     }
     // 查询订单详情
-    repository_.getOrderDetail(id, ownerPtr.data(), [ownerPtr, callback=std::move(callback)](const InboundOrderDetailResult& result) {
+    repository_->getOrderDetail(id, ownerPtr.data(), [ownerPtr, callback=std::move(callback), this](const InboundOrderDetailResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("获取订单详情时出现未知错误") };
+            log_.error(QStringLiteral("getOrderDetail 失败: %1").arg(error.errorMessage));
             callback(InboundOrderDetailResult {
                 false,
                 std::nullopt,
-                result.error.has_value() ? result.error : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("获取订单详情时出现未知错误") } });
+                error });
             return;
         }
         if(result.error.has_value()) {
+            log_.error(QStringLiteral("getOrderDetail 失败: %1")
+                           .arg(result.error.value().errorMessage));
             callback(InboundOrderDetailResult {
                 false,
                 std::nullopt,
@@ -560,6 +593,7 @@ void InboundService::getOrderDetail(
             return;
         }
         if (!result.orderDetail.has_value()) {
+            log_.error(QStringLiteral("getOrderDetail 失败: 获取订单详情后未返回有效数据"));
             callback(InboundOrderDetailResult {
                 false,
                 std::nullopt,

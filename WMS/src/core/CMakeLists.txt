@@ -2,6 +2,7 @@
 qt_add_library(WmsCore INTERFACE
     types/AppError.h
     types/AuditLogDto.h
+    types/DatabaseTypes.h
     types/AuthCredentialRecord.h
     types/AuthenticatedUser.h
     types/InboundDto.h
@@ -30,6 +31,7 @@ qt_add_library(WmsCore INTERFACE
     irepositories/IMasterDataRepository.h
     irepositories/IOutboundRepository.h
     irepositories/IProductRepository.h
+    irepositories/IRepositoryFactory.h
 )
 
 target_include_directories(WmsCore INTERFACE

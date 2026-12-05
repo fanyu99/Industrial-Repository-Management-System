@@ -1,19 +1,22 @@
 #pragma once
 #include "AuditLogDto.h"
+#include "IService.h"
 #include "IProductRepository.h"
+#include "Logger.h"
 #include "PageDto.h"
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <memory>
 #include <QPointer>
 #include <optional>
 
 // 产品校验:业务规则(创建,查找等)及权限边界
-class ProductService : public QObject {
+class ProductService : public QObject, public IService {
     Q_OBJECT
 public:
     explicit ProductService(
-        IProductRepository& repository,
+        IProductRepository* repository,
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~ProductService() = default;
@@ -21,16 +24,18 @@ public:
     using OperateCallback = IProductRepository::OperateCallback; // 操作回调
     using ActiveCallback = IProductRepository::ActiveCallback; // 状态设置回调
     using OptionsCallback = IProductRepository::OptionsCallback; // 产品选项结果回调
+        // 是否认证
+        [[nodiscard]] bool isAuthenticated() const override;
         // 设置当前用户
         void setCurrentUser(const AuthenticatedUser& user);
         // 清除当前用户
-        void clearCurrentUser();
+        void clearCurrentUser() override;
         // 获取当前的用户
         std::optional<AuthenticatedUser>
-        currentUser() const noexcept;
+        currentUser() const noexcept override;
     // 校验用户是否有权限操作产品
-    [[nodiscard]] bool hasPermission(Permission permission) const noexcept;
-    [[nodiscard]] std::optional<AppError> authorize(Permission permission) const;
+    [[nodiscard]] bool hasPermission(Permission permission) const noexcept override;
+    [[nodiscard]] std::optional<AppError> authorize(Permission permission) const override;
     // 校验产品是否合法
     [[nodiscard]] std::optional<AppError> validateUpdateProduct(const Product& product) const noexcept;
     [[nodiscard]] std::optional<AppError> validateCreateProduct(const Product& product) const noexcept;
@@ -68,6 +73,7 @@ public:
         ActiveCallback callback);
 
 private:
-    IProductRepository& repository_;
+    std::unique_ptr<IProductRepository> repository_;
     SessionManager& sessionManager_;
+    LogContext log_ { Logger::instance(), QStringLiteral("ProductService") }; // 日志上下文
 };

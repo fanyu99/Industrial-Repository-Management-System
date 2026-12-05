@@ -1,21 +1,30 @@
-#include "AuditLogService.h"
-#include "AuthServices.h"
 #include "ConfigManager.h"
-#include "DatabaseExecutor.h"
+#include "Logger.h"
 #include "Mainwindow.h"
-#include "MasterDataService.h"
-#include "MySqlAuditLogRepository.h"
-#include "MySqlAuthRepository.h"
-#include "MySqlInboundRepository.h"
-#include "MySqlInventoryRepository.h"
-#include "MySqlMasterDataRepository.h"
-#include "MySqlOutboundRepository.h"
-#include "MySqlProductRepository.h"
+#include "Router.h"
+#include "ServiceManager.h"
+#include "SessionManager.h"
 #include <QApplication>
-#include <QDebug>
 #include <QFile>
-#include <QPointer>
+#include <memory>
+// 跨线程需要注册动态类型
+namespace {
+void registerTypes() {
+  qRegisterMetaType<StatementType>();
+  qRegisterMetaType<DatabaseTaskType>();
+  qRegisterMetaType<DatabaseErrorCode>();
+  qRegisterMetaType<DatabaseExecutorState>();
+  qRegisterMetaType<DatabaseConfig>();
+  qRegisterMetaType<DatabaseStatement>();
+  qRegisterMetaType<DatabaseTask>();
+  qRegisterMetaType<DatabaseError>();
+  qRegisterMetaType<StatementResult>();
+  qRegisterMetaType<DatabaseResult>();
+}
+} // namespace
 int main(int argc, char *argv[]) {
+  registerTypes();
+  Logger &logger = Logger::instance();
   QApplication app(argc, argv);
   // ConfigPath
   QStringList candidates = {
@@ -38,51 +47,37 @@ int main(int argc, char *argv[]) {
     if (QFile::exists(path))
       configPath = path;
   }
+  if (configPath.isEmpty()) {
+    logger.error(QStringLiteral("main"),
+                 QStringLiteral("未找到配置文件 config.ini"));
+  }
   // Config
   ConfigManager configManager(configPath);
   DatabaseConfig databaseConfig = configManager.loadDatabaseConfig();
   LoginConfig loginConfig = configManager.loadLoginConfig();
 
-  // DatabaseExecutor
-  DatabaseExecutor databaseExecutor(databaseConfig);
+  // Router(中间层:管理数据库执行结果路由与executor生命周期)
+  Router router(databaseConfig);
 
-  // Repository / SessionManager / Service
-  MySqlInboundRepository inboundRepository(databaseExecutor);
-  MySqlOutboundRepository outboundRepository(databaseExecutor);
-  MySqlProductRepository productRepository(databaseExecutor);
-  MySqlAuthRepository authRepository(databaseExecutor);
-  MySqlMasterDataRepository masterdataRepository(databaseExecutor);
-  MySqlInventoryRepository inventoryRepository(databaseExecutor);
-  MySqlAuditLogRepository auditLogRepository(databaseExecutor);
-
-  // SessionManager
+  // SessionManager / ServiceManager
   SessionManager sessionManager;
-
-  // Service
-  MasterDataService masterdataService(masterdataRepository, sessionManager);
-  AuthService authService(authRepository, sessionManager);
-  ProductService productService(productRepository, sessionManager);
-  InboundService inboundService(inboundRepository, sessionManager);
-  OutboundService outboundService(outboundRepository, sessionManager);
-  InventoryService inventoryService(inventoryRepository, sessionManager);
-  AuditLogService auditLogService(auditLogRepository, sessionManager);
+  ServiceManager serviceManager(sessionManager, router);
 
   // Mainwindow
-  QPointer<Mainwindow> window;
+  std::unique_ptr<Mainwindow> window;
 
   // 数据库连接成功,启动窗口
-  QObject::connect(&databaseExecutor, &DatabaseExecutor::ready, [&] {
-    window = new Mainwindow(&masterdataService, &authService, &productService,
-                            &inboundService, &outboundService,
-                            &inventoryService, &auditLogService, loginConfig);
-    window->setAttribute(Qt::WA_DeleteOnClose);
+  QObject::connect(&router, &Router::ready, [&] {
+    window = std::make_unique<Mainwindow>(serviceManager, loginConfig);
     // 主窗口构造函数内处理登录对话框，登录成功后才显示自己
   });
 
   // 失败返回
-  QObject::connect(&databaseExecutor, &DatabaseExecutor::startupFailed,
+  QObject::connect(&router, &Router::startupFailed,
                    [&](const DatabaseError &error) {
-                     qCritical() << "数据库启动失败:" << error.message;
+                     logger.error(QStringLiteral("main"),
+                                  QStringLiteral("数据库启动失败: %1 %2")
+                                      .arg(error.message, error.databaseText));
                      QApplication::quit();
                    });
 

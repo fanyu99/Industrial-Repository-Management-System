@@ -1,6 +1,7 @@
 // ProductPage 产品页:显示产品信息及相关操作按钮和输入框
 #pragma once
 #include "AppError.h"
+#include "Logger.h"
 #include "MasterDataService.h"
 #include "PageDto.h"
 #include "PageNavigator.h"
@@ -90,4 +91,5 @@ private:
     void loadProductDialogOptions(ProductEditDialog& dialog, bool activeOnly = true); // 将分类/单位服务加载到产品编辑对话框
     void updateActions(); // 更新操作按钮的状态
     QString errorToTitle(const AppError& error) const; // 将错误映射为标题
+    LogContext log_ { Logger::instance(), QStringLiteral("ProductPage") }; // 日志上下文
 };

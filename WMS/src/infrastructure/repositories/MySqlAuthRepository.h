@@ -1,15 +1,15 @@
 #pragma once
 #include "AppError.h"
 #include "AuthenticatedUser.h"
-#include "DatabaseExecutor.h"
 #include "DatabaseTypes.h"
 #include "IAuthRepository.h"
+#include "Logger.h"
+#include "Router.h"
 #include <QHash>
 #include <QObject>
-class MySqlAuthRepository : public QObject, public IAuthRepository {
-    Q_OBJECT
+class MySqlAuthRepository : public IAuthRepository {
 public:
-    explicit MySqlAuthRepository(DatabaseExecutor& executor, QObject* parent = nullptr);
+    explicit MySqlAuthRepository(Router& router);
     ~MySqlAuthRepository() = default;
     // 通过用户名查询认证凭证记录
     void findCredentialByUserName(const QString& userName,
@@ -24,11 +24,7 @@ public:
     // 将数据库结果映射为认证凭证记录
     std::optional<AuthCredentialRecord> mapStatementResultToFindCredentialResult(const QStringList& columns, const QVariantList& row) const;
 
-private slots:
-    // 处理数据库任务完成信号
-    void onTaskFinished(const DatabaseResult& result);
-
 private:
-    DatabaseExecutor& executor_;
-    QHash<QUuid, PendingRequest> pending_;
+    Router& router_;
+    LogContext log_ { Logger::instance(), QStringLiteral("MySqlAuthRepository") }; // 日志上下文
 };

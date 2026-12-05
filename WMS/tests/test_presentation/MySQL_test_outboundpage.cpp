@@ -43,6 +43,8 @@
 #include "SessionManager.h"
 
 #include <QApplication>
+#include <memory>
+#include <utility>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEventLoop>
@@ -167,19 +169,19 @@ int main(int argc, char* argv[])
     } state;
 
     DatabaseExecutor executor(config);
-    MySqlOutboundRepository repository(executor);
-    MySqlMasterDataRepository masterDataRepo(executor);
+    auto* repository = new MySqlOutboundRepository(executor);
+    auto* masterDataRepo = new MySqlMasterDataRepository(executor);
     SessionManager sessionManager;
     OutboundTableModel tableModel;
     MasterDataService masterDataService(masterDataRepo, sessionManager);
-    OutboundService service(repository, sessionManager);
-    MySqlProductRepository productRepo(executor);
+    OutboundService service(std::move(repository), sessionManager);
+    auto* productRepo = new MySqlProductRepository(executor);
     ProductService productService(productRepo, sessionManager);
 
     DatabaseConfig brokenConfig = config;
     brokenConfig.port = 3307;
     DatabaseExecutor brokenExecutor(brokenConfig);
-    MySqlMasterDataRepository brokenMasterDataRepo(brokenExecutor);
+    auto* brokenMasterDataRepo = new MySqlMasterDataRepository(brokenExecutor);
     MasterDataService brokenMasterDataService(brokenMasterDataRepo, sessionManager);
 
     {

@@ -7,6 +7,7 @@
 #include "AuthServices.h"
 #include "AuthenticatedUser.h"
 #include "LoginConfig.h"
+#include "Logger.h"
 namespace Ui{
     class LoginPage;
 }
@@ -54,4 +55,5 @@ public:
         AuthService* authService_{nullptr};          // 校验服务,查找用户信息
         LoginPageState state_{LoginPageState::Idle}; // 当前页面状态
         LoginConfig loginConfig_;                    // 登录配置
+        LogContext log_ { Logger::instance(), QStringLiteral("LoginPage") }; // 日志上下文
 };

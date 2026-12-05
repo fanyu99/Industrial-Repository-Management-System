@@ -19,6 +19,7 @@
 #include <QPointer>
 #include <QTest>
 #include <QTimer>
+#include <memory>
 
 class TestProductTableModel : public QObject {
     Q_OBJECT
@@ -345,7 +346,7 @@ private slots:
             if (waitForReady(*executor_)) {
                 repository_ = new MySqlInboundRepository(*executor_);
                 sessionManager_ = new SessionManager(this);
-                service_ = new InboundService(*repository_, *sessionManager_, this);
+                service_ = new InboundService(repository_, *sessionManager_, this);
 
                 AuthenticatedUser admin;
                 admin.id = 1;
@@ -359,9 +360,10 @@ private slots:
 
     void cleanupTestCase()
     {
+        delete service_;
+        service_ = nullptr;
         delete executor_;
         executor_ = nullptr;
-        delete repository_;
         repository_ = nullptr;
     }
 
@@ -656,7 +658,7 @@ private slots:
         model = new OutboundTableModel(this);
         repository_ = new FakeOutboundRepository();
         sessionManager_ = new SessionManager(this);
-        service_ = new OutboundService(*repository_, *sessionManager_, this);
+        service_ = new OutboundService(repository_, *sessionManager_, this);
 
         AuthenticatedUser admin;
         admin.id = 1;
@@ -668,7 +670,8 @@ private slots:
 
     void cleanupTestCase()
     {
-        delete repository_;
+        delete service_;
+        service_ = nullptr;
         repository_ = nullptr;
     }
 

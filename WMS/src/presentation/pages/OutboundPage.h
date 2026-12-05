@@ -1,5 +1,6 @@
 #pragma once
 #include "AppError.h"
+#include "Logger.h"
 #include "MasterDataService.h"
 #include "OutboundEditDialog.h"
 #include "OutboundService.h"
@@ -92,4 +93,5 @@ private:
     std::optional<OutboundOrderListItemDto> selectedOutboundDto() const; // 当前选中的订单
     void updateActions(); // 更新操作按钮状态
     QString errorToTitle(const AppError& error) const; // 错误映射为标题
+    LogContext log_ { Logger::instance(), QStringLiteral("OutboundPage") }; // 日志上下文
 };

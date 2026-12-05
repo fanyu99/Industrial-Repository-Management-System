@@ -1,19 +1,11 @@
-# 基础设施层：配置、数据库、仓库实现
+# 基础设施层：数据库、仓库实现、日志
 qt_add_library(WmsInfrastructure STATIC
-    config/ConfigManager.cpp
-    config/ConfigManager.h
-    config/DatabaseConfigLoader.cpp
-    config/DatabaseConfigLoader.h
-    config/IniHelper.cpp
-    config/IniHelper.h
-    config/LoginConfigLoader.cpp
-    config/LoginConfigLoader.h
-
     database/DatabaseExecutor.cpp
     database/DatabaseExecutor.h
-    database/DatabaseTypes.h
     database/DatabaseWorker.cpp
     database/DatabaseWorker.h
+    database/Router.h
+    database/Router.cpp
 
     repositories/MySqlAuditLogRepository.cpp
     repositories/MySqlAuditLogRepository.h
@@ -29,12 +21,18 @@ qt_add_library(WmsInfrastructure STATIC
     repositories/MySqlOutboundRepository.h
     repositories/MySqlProductRepository.cpp
     repositories/MySqlProductRepository.h
+
+    repositories/MySqlRepositoryFactory.h
+    repositories/MySqlRepositoryFactory.cpp
+
+    Logger/Logger.h
+    Logger/Logger.cpp
 )
 
 target_include_directories(WmsInfrastructure PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/config
     ${CMAKE_CURRENT_SOURCE_DIR}/database
     ${CMAKE_CURRENT_SOURCE_DIR}/repositories
+    ${CMAKE_CURRENT_SOURCE_DIR}/Logger
 )
 
 target_link_libraries(WmsInfrastructure PUBLIC

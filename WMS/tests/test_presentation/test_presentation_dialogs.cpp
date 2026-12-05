@@ -28,6 +28,8 @@
 #include <QTextEdit>
 #include <QTimer>
 #include <QtTest/QTest>
+#include <memory>
+#include <utility>
 
 class TestProductEditDialog : public QObject {
     Q_OBJECT
@@ -409,7 +411,7 @@ private slots:
         }
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(*masterDataRepo_, *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
 
         // Login as admin
         AuthenticatedUser admin;
@@ -422,9 +424,10 @@ private slots:
 
     void cleanupTestCase()
     {
+        delete masterDataService_;
+        masterDataService_ = nullptr;
         delete executor_;
         executor_ = nullptr;
-        delete masterDataRepo_;
         masterDataRepo_ = nullptr;
     }
 
@@ -1084,7 +1087,7 @@ private slots:
             QSKIP("Broken executor did not fail as expected");
         }
 
-        MySqlMasterDataRepository brokenRepo(brokenExecutor);
+        auto* brokenRepo = new MySqlMasterDataRepository(brokenExecutor);
         SessionManager sessionMgr;
         AuthenticatedUser admin;
         admin.id = 1;
@@ -1705,7 +1708,7 @@ private slots:
         }
         masterDataRepo_ = new MySqlMasterDataRepository(*executor_);
         sessionManager_ = new SessionManager(this);
-        masterDataService_ = new MasterDataService(*masterDataRepo_, *sessionManager_, this);
+        masterDataService_ = new MasterDataService(masterDataRepo_, *sessionManager_, this);
 
         AuthenticatedUser admin;
         admin.id = 1;
@@ -1717,9 +1720,10 @@ private slots:
 
     void cleanupTestCase()
     {
+        delete masterDataService_;
+        masterDataService_ = nullptr;
         delete executor_;
         executor_ = nullptr;
-        delete masterDataRepo_;
         masterDataRepo_ = nullptr;
     }
 
@@ -2381,7 +2385,7 @@ private slots:
             QSKIP("Broken executor did not fail as expected");
         }
 
-        MySqlMasterDataRepository brokenRepo(brokenExecutor);
+        auto* brokenRepo = new MySqlMasterDataRepository(brokenExecutor);
         SessionManager sessionMgr;
         AuthenticatedUser admin;
         admin.id = 1;

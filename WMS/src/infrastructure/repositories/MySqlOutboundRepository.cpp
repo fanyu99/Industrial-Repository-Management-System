@@ -9,13 +9,9 @@ int MySqlOutboundRepository::linesColumns = 5;
 int MySqlOutboundRepository::detailHeaderColumns = 12;
 int MySqlOutboundRepository::detailLineColumns = 6;
 MySqlOutboundRepository::MySqlOutboundRepository(
-    DatabaseExecutor& executor,
-    QObject* parent)
-    : executor_ { executor }
-    , QObject(parent)
+    Router& router)
+    : router_ { router }
 {
-    // 连接任务执行器的taskFinished信号
-    connect(&executor_, &DatabaseExecutor::taskFinished, this, &MySqlOutboundRepository::onTaskFinished);
 }
 // 映射数据库错误到应用错误
 AppError MySqlOutboundRepository::mapDatabaseErrorToAppError(
@@ -149,22 +145,6 @@ std::optional<OutboundOrderLine> MySqlOutboundRepository::mapOutboundOrderLine(
         return std::nullopt;
     return line;
 }
-// 执行器任务完成后处理结果
-void MySqlOutboundRepository::onTaskFinished(const DatabaseResult& result)
-{
-    // 找到对应的请求和回调函数
-    auto ite = pending_.find(result.requestId);
-    if (ite == pending_.end()) {
-        return;
-    }
-    auto pending = std::move(ite.value());
-    pending_.erase(ite); // 移除
-    if (pending.owner.isNull())
-        return;
-    // 处理结果
-    if (pending.handler)
-        pending.handler(result);
-}
 // 根据ID查询出库订单
 void MySqlOutboundRepository::findById(
     quint32 id,
@@ -176,6 +156,7 @@ void MySqlOutboundRepository::findById(
     if (ownerPtr.isNull() || !callback)
         return;
     if (id == 0) {
+        log_.warning(QStringLiteral("findById 失败: 订单ID无效"));
         callback(OutboundOperationResult {
             false,
             std::nullopt,
@@ -209,13 +190,15 @@ void MySqlOutboundRepository::findById(
     task.statements.append(statement2);
 
     // 包装lambda回调函数处理查询结果
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), this, id](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this, id](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
 
                                                         // 查询失败
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("查询出库订单数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(OutboundOperationResult {
                                                                 false,
                                                                 std::nullopt,
@@ -322,8 +305,7 @@ void MySqlOutboundRepository::findById(
                                                             true,
                                                             std::make_optional<OutboundOrder>(order),
                                                             std::nullopt });
-                                                    } });
-    executor_.submitTask(task); // 最后提交任务
+                                                    });
 }
 // 根据编号查询出库订单
 void MySqlOutboundRepository::findByOrderNo(
@@ -367,12 +349,14 @@ void MySqlOutboundRepository::findByOrderNo(
     task.statements.append(statement2);
 
     // 包装lambda回调函数处理查询结果
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), orderNo = orderNo.trimmed(), this](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), orderNo = orderNo.trimmed(), this](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         // 查询失败
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("查询出库订单数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(OutboundOperationResult {
                                                                 false,
                                                                 std::nullopt,
@@ -477,8 +461,7 @@ void MySqlOutboundRepository::findByOrderNo(
                                                             true,
                                                             std::make_optional<OutboundOrder>(order),
                                                             std::nullopt });
-                                                    } });
-    executor_.submitTask(task);
+                                                    });
 }
 // 分页查询出库订单
 void MySqlOutboundRepository::listOrders(
@@ -492,6 +475,9 @@ void MySqlOutboundRepository::listOrders(
         return;
     }
     if (request.page <= 0 || request.pageSize <= 0) {
+        log_.warning(QStringLiteral("listOrders 失败: 分页参数错误 page=%1 pageSize=%2")
+                         .arg(request.page)
+                         .arg(request.pageSize));
         callback(OutboundPageResult {
             false,
             {},
@@ -562,11 +548,13 @@ void MySqlOutboundRepository::listOrders(
     task.statements.append(statement2);
 
     // 包装lambda回调函数
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, request, callback = std::move(callback)](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, request, callback = std::move(callback), this](const DatabaseResult& result) {
                                                         if (ownerPtr.isNull() || !callback) {
                                                             return;
                                                         }
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("listOrders 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(OutboundPageResult {
                                                                 false,
                                                                 {},
@@ -655,10 +643,7 @@ void MySqlOutboundRepository::listOrders(
                                                             true,
                                                             page,
                                                             std::nullopt });
-                                                    } });
-
-    // 最后提交任务
-    executor_.submitTask(task);
+                                                    });
 }
 // 创建草稿订单(注意:需要生成有效的OrderNo和订单ID)
 void MySqlOutboundRepository::createDraft(
@@ -672,6 +657,11 @@ void MySqlOutboundRepository::createDraft(
     if (ownerPtr.isNull() || !callback)
         return;
     if (order.recipient.trimmed().isEmpty() || order.operatorId == 0 || order.warehouseId == 0 || order.lines.isEmpty()) {
+        log_.warning(QStringLiteral("createDraft 失败: 订单参数错误 recipient=%1 operatorId=%2 warehouseId=%3 lines=%4")
+                         .arg(order.recipient)
+                         .arg(order.operatorId)
+                         .arg(order.warehouseId)
+                         .arg(order.lines.size()));
         callback(
             OutboundOperationResult {
                 false,
@@ -732,6 +722,9 @@ void MySqlOutboundRepository::createDraft(
         lineStatement.parameters.insert("quantity", line.quantity);
         lineStatement.parameters.insert("unitPrice", line.unitPrice);
         if (line.quantity <= 0 || line.unitPrice < 0 || line.productId == 0) {
+            log_.warning(QStringLiteral("createDraft 失败: 订单行参数错误 productId=%1 quantity=%2")
+                             .arg(line.productId)
+                             .arg(line.quantity));
             callback(
                 OutboundOperationResult {
                     false,
@@ -757,10 +750,13 @@ void MySqlOutboundRepository::createDraft(
     statementAudit.parameters.insert("warehouseId", order.warehouseId);
     task.statements.append(statementAudit);
     // 包装lambda函数
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), order, this, task](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), order, this, task](const DatabaseResult& result) {
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("createDraft 事务失败: %1 %2, failedStatementIndex=%3")
+                                                                           .arg(result.error.message, result.error.databaseText)
+                                                                           .arg(result.failedStatementIndex));
                                                             callback(OutboundOperationResult {
                                                                 false,
                                                                 std::nullopt, mapDatabaseErrorToAppError(result.error, QStringLiteral("createDraft"), result.failedStatementIndex) });
@@ -877,9 +873,7 @@ void MySqlOutboundRepository::createDraft(
                                                                 result.order.value(),
                                                                 std::nullopt });
                                                         });
-                                                    } });
-    // 提交任务
-    executor_.submitTask(task);
+                                                    });
 }
 // 确认出库订单
 // 1. 先预读出库订单(含全部明细),用于构建逐行条件扣减语句
@@ -899,6 +893,7 @@ void MySqlOutboundRepository::confirmOrder(
     if (ownerPtr.isNull() || !callback)
         return;
     if (id == 0) {
+        log_.warning(QStringLiteral("confirmOrder 失败: 订单ID无效"));
         callback(OutboundOperationResult {
             false,
             std::nullopt,
@@ -906,6 +901,7 @@ void MySqlOutboundRepository::confirmOrder(
         return;
     }
     if (auditContext.operatorId == 0) {
+        log_.warning(QStringLiteral("confirmOrder 失败: 操作人ID无效"));
         callback(OutboundOperationResult {
             false,
             std::nullopt,
@@ -917,6 +913,10 @@ void MySqlOutboundRepository::confirmOrder(
         if (ownerPtr.isNull() || !callback)
             return;
         if (!preResult.success) {
+            log_.error(QStringLiteral("confirmOrder 预读订单失败: %1")
+                           .arg(preResult.error.has_value()
+                                    ? preResult.error.value().errorMessage
+                                    : QStringLiteral("订单查找失败")));
             callback(OutboundOperationResult {
                 false,
                 std::nullopt,
@@ -1045,12 +1045,16 @@ void MySqlOutboundRepository::confirmOrder(
         task.statements.append(statement4);
 
         // 提交任务,在回调中校验结果
-        pending_.insert(task.requestId, PendingRequest { ownerPtr, [this, id, ownerPtr, lineCount, callback = std::move(callback)](const DatabaseResult& result) {
+        router_.submit(task, ownerPtr.data(), [this, id, ownerPtr, lineCount, callback = std::move(callback)](const DatabaseResult& result) {
                                                             if (ownerPtr.isNull() || !callback)
                                                                 return;
 
                                                             // 事务执行失败(含 expectedAffectedRows 未命中导致的回滚)
                                                             if (!result.isSucceeded()) {
+                                                                log_.error(QStringLiteral("confirmOrder 事务失败: %1 %2, failedStatementIndex=%3, lineCount=%4")
+                                                                               .arg(result.error.message, result.error.databaseText)
+                                                                               .arg(result.failedStatementIndex)
+                                                                               .arg(lineCount));
                                                                 callback(OutboundOperationResult {
                                                                     false,
                                                                     std::nullopt,
@@ -1149,9 +1153,7 @@ void MySqlOutboundRepository::confirmOrder(
                                                                     order,
                                                                     std::nullopt });
                                                             });
-                                                        } });
-
-        executor_.submitTask(task);
+                                                        });
     });
 }
 // 将订单头映射为出库订单头详情Dto
@@ -1233,6 +1235,7 @@ void MySqlOutboundRepository::getOrderDetail(
     if (ownerPtr.isNull() || !callback)
         return;
     if (id == 0) {
+        log_.warning(QStringLiteral("getOrderDetail 失败: 订单ID无效"));
         callback(OutboundOrderDetailResult {
             false,
             std::nullopt,
@@ -1278,10 +1281,12 @@ FROM outbound_details i JOIN products p ON p.id = i.product_id WHERE i.order_id 
     task.requestId = QUuid::createUuid();
     task.statements.append(statement1);
     task.statements.append(statement2);
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback)](const DatabaseResult& result) {
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("getOrderDetail 数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(OutboundOrderDetailResult {
                                                                 false,
                                                                 std::nullopt,
@@ -1357,6 +1362,5 @@ FROM outbound_details i JOIN products p ON p.id = i.product_id WHERE i.order_id 
                                                             true,
                                                             detailHeader.value(),
                                                             std::nullopt });
-                                                    } });
-    executor_.submitTask(task);
+                                                    });
 }

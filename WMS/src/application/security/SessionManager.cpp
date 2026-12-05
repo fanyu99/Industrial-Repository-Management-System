@@ -48,13 +48,18 @@ bool SessionManager::hasPermission(Permission permission) const noexcept
 // 开启会话
 void SessionManager::startSession(const AuthenticatedUser& user)
 {
-    if (!user.isValid())
+    if (!user.isValid()) {
+        log_.warning(QStringLiteral("startSession 失败: 用户信息无效"));
         return;
+    }
 
     const bool hadUser = isAuthenticated();
     currentUser_ = user;
 
     if (!hadUser) {
+        log_.info(QStringLiteral("会话开始: userId=%1 userName=%2")
+                      .arg(user.id)
+                      .arg(user.userName));
         emit sessionStarted(user);
         emit sessionChanged();
     }
@@ -66,7 +71,13 @@ void SessionManager::endSession()
     if (!isAuthenticated())
         return;
 
+    const auto user = currentUser_;
     currentUser_.reset();
+    if (user.has_value()) {
+        log_.info(QStringLiteral("会话结束: userId=%1 userName=%2")
+                      .arg(user->id)
+                      .arg(user->userName));
+    }
     emit sessionChanged();
     emit sessionEnded();
 }

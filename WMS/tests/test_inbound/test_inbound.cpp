@@ -2,6 +2,8 @@
 #include <QPointer>
 #include <QtTest/QtTest>
 #include <optional>
+#include <memory>
+#include <utility>
 
 #include "AppError.h"
 #include "AuthenticatedUser.h"
@@ -18,7 +20,7 @@ class TestInbound : public QObject {
     Q_OBJECT
 
 private:
-    FakeInboundRepository repository_;
+    FakeInboundRepository* repository_{nullptr};
     SessionManager sessionManager_;
     InboundService* service_;
 
@@ -59,7 +61,7 @@ private:
 private slots:
     void init()
     {
-        repository_.clear();
+        repository_ = new FakeInboundRepository();
         service_ = new InboundService(repository_, sessionManager_);
     }
 
@@ -67,6 +69,7 @@ private slots:
     {
         delete service_;
         service_ = nullptr;
+        repository_ = nullptr;
         logout();
     }
 
@@ -266,12 +269,12 @@ private slots:
         QCOMPARE(order.lines[0].orderId, order.id);
 
         // 验证订单已保存到仓库
-        QCOMPARE(repository_.orders.size(), 1);
-        QCOMPARE(repository_.orders[0].id, order.id);
+        QCOMPARE(repository_->orders.size(), 1);
+        QCOMPARE(repository_->orders[0].id, order.id);
 
         // 验证Service传递给Repository的原始订单（Service不负责生成ID和订单号）
-        QVERIFY(repository_.lastCreateDraftOrder.has_value());
-        const auto& rawOrder = repository_.lastCreateDraftOrder.value();
+        QVERIFY(repository_->lastCreateDraftOrder.has_value());
+        const auto& rawOrder = repository_->lastCreateDraftOrder.value();
         QCOMPARE(rawOrder.id, 0u);
         QVERIFY(rawOrder.orderNo.isEmpty());
         QCOMPARE(rawOrder.status, InboundOrderStatus::Draft);
@@ -288,7 +291,7 @@ private slots:
     void createDraft_RepositoryReturnsSuccessButNoOrder()
     {
         authenticateUser();
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         bool callbackCalled = false;
         InboundOperationResult result;
@@ -301,10 +304,10 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
         // 模拟Repository返回success=true但没有订单
-        repository_.completePendingCreateDraft(
+        repository_->completePendingCreateDraft(
             InboundOperationResult { true, std::nullopt, std::nullopt });
 
         QVERIFY(callbackCalled);
@@ -316,7 +319,7 @@ private slots:
     void createDraft_RepositoryReturnsOrderWithWrongStatus()
     {
         authenticateUser();
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         bool callbackCalled = false;
         InboundOperationResult result;
@@ -329,7 +332,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
         // 模拟Repository返回状态错误的订单（非Draft状态）
         InboundOrder badOrder;
@@ -341,7 +344,7 @@ private slots:
         badOrder.status = InboundOrderStatus::Confirmed;
         badOrder.lines.append(InboundOrderLine { 1, 1, 1, 10, 100.0 });
 
-        repository_.completePendingCreateDraft(
+        repository_->completePendingCreateDraft(
             InboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(callbackCalled);
@@ -353,7 +356,7 @@ private slots:
     void createDraft_RepositoryReturnsOrderWithEmptyOrderNo()
     {
         authenticateUser();
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         bool callbackCalled = false;
         InboundOperationResult result;
@@ -366,7 +369,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
         // 模拟Repository返回订单号为空的订单
         InboundOrder badOrder;
@@ -378,7 +381,7 @@ private slots:
         badOrder.status = InboundOrderStatus::Draft;
         badOrder.lines.append(InboundOrderLine { 1, 1, 1, 10, 100.0 });
 
-        repository_.completePendingCreateDraft(
+        repository_->completePendingCreateDraft(
             InboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(callbackCalled);
@@ -390,7 +393,7 @@ private slots:
     void createDraft_RepositoryReturnsOrderWithLineOrderIdMismatch()
     {
         authenticateUser();
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         bool callbackCalled = false;
         InboundOperationResult result;
@@ -403,7 +406,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
         // 模拟Repository返回订单行orderId与订单id不一致的订单
         InboundOrder badOrder;
@@ -421,7 +424,7 @@ private slots:
         line.unitPrice = 100.0;
         badOrder.lines.append(line);
 
-        repository_.completePendingCreateDraft(
+        repository_->completePendingCreateDraft(
             InboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(callbackCalled);
@@ -559,10 +562,10 @@ private slots:
         QCOMPARE(confirmedOrder.operatorId, 2u);
 
         // 验证Repository接收到的确认参数
-        QVERIFY(repository_.lastConfirmOrderId.has_value());
-        QCOMPARE(repository_.lastConfirmOrderId.value(), orderId);
-        QVERIFY(repository_.lastConfirmOperatorId.has_value());
-        QCOMPARE(repository_.lastConfirmOperatorId.value(), 2u);
+        QVERIFY(repository_->lastConfirmOrderId.has_value());
+        QCOMPARE(repository_->lastConfirmOrderId.value(), orderId);
+        QVERIFY(repository_->lastConfirmOperatorId.has_value());
+        QCOMPARE(repository_->lastConfirmOperatorId.value(), 2u);
     }
 
     // ========== confirmOrder 防御能力测试 ==========
@@ -588,7 +591,7 @@ private slots:
         const quint32 orderId = createResult.order.value().id;
 
         // 设置延迟确认
-        repository_.deferConfirmOrder = true;
+        repository_->deferConfirmOrder = true;
 
         bool confirmCallbackCalled = false;
         InboundOperationResult confirmResult;
@@ -601,10 +604,10 @@ private slots:
                 confirmResult = res;
             });
 
-        QVERIFY(repository_.hasPendingConfirmOrder());
+        QVERIFY(repository_->hasPendingConfirmOrder());
 
         // 模拟Repository返回success=true但没有订单
-        repository_.completePendingConfirmOrder(
+        repository_->completePendingConfirmOrder(
             InboundOperationResult { true, std::nullopt, std::nullopt });
 
         QVERIFY(confirmCallbackCalled);
@@ -634,7 +637,7 @@ private slots:
         const quint32 orderId = createResult.order.value().id;
 
         // 设置延迟确认
-        repository_.deferConfirmOrder = true;
+        repository_->deferConfirmOrder = true;
 
         bool confirmCallbackCalled = false;
         InboundOperationResult confirmResult;
@@ -647,7 +650,7 @@ private slots:
                 confirmResult = res;
             });
 
-        QVERIFY(repository_.hasPendingConfirmOrder());
+        QVERIFY(repository_->hasPendingConfirmOrder());
 
         // 模拟Repository返回状态错误的订单（非Confirmed状态）
         InboundOrder badOrder;
@@ -660,7 +663,7 @@ private slots:
         badOrder.confirmedAt = QDateTime::currentDateTime();
         badOrder.lines.append(InboundOrderLine { 1, orderId, 1, 10, 100.0 });
 
-        repository_.completePendingConfirmOrder(
+        repository_->completePendingConfirmOrder(
             InboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(confirmCallbackCalled);
@@ -690,7 +693,7 @@ private slots:
         const quint32 orderId = createResult.order.value().id;
 
         // 设置延迟确认
-        repository_.deferConfirmOrder = true;
+        repository_->deferConfirmOrder = true;
 
         bool confirmCallbackCalled = false;
         InboundOperationResult confirmResult;
@@ -703,7 +706,7 @@ private slots:
                 confirmResult = res;
             });
 
-        QVERIFY(repository_.hasPendingConfirmOrder());
+        QVERIFY(repository_->hasPendingConfirmOrder());
 
         // 模拟Repository返回没有confirmedAt的已确认订单
         InboundOrder badOrder;
@@ -716,7 +719,7 @@ private slots:
         badOrder.confirmedAt = std::nullopt;
         badOrder.lines.append(InboundOrderLine { 1, orderId, 1, 10, 100.0 });
 
-        repository_.completePendingConfirmOrder(
+        repository_->completePendingConfirmOrder(
             InboundOperationResult { true, badOrder, std::nullopt });
 
         QVERIFY(confirmCallbackCalled);
@@ -858,7 +861,7 @@ private slots:
             QVERIFY(callbackCalled);
         }
 
-        QCOMPARE(repository_.orders.size(), 3);
+        QCOMPARE(repository_->orders.size(), 3);
 
         // 查询订单列表
         bool callbackCalled = false;
@@ -899,7 +902,7 @@ private slots:
         bool callbackCalled = false;
 
         // 设置延迟创建，模拟异步操作
-        repository_.deferCreateDraft = true;
+        repository_->deferCreateDraft = true;
 
         service_->createDraft(
             createValidRequest(),
@@ -909,13 +912,13 @@ private slots:
             });
 
         // 验证有挂起的操作
-        QVERIFY(repository_.hasPendingCreateDraft());
+        QVERIFY(repository_->hasPendingCreateDraft());
 
         // 销毁owner
         delete tempOwner;
 
         // 完成挂起的操作
-        repository_.completePendingCreateDraftSuccess();
+        repository_->completePendingCreateDraftSuccess();
 
         // 回调不应该被调用，因为owner已销毁
         QVERIFY(!callbackCalled);
@@ -1006,7 +1009,7 @@ private slots:
     {
         // Arrange：已认证，设置仓库错误注入
         authenticateUser();
-        repository_.nextDetailError = AppError::repositoryFailure(
+        repository_->nextDetailError = AppError::repositoryFailure(
             QStringLiteral("模拟数据库连接失败"));
 
         bool callbackCalled = false;
@@ -1034,7 +1037,7 @@ private slots:
     {
         // Arrange：已认证，延迟模式，仓库返回成功但 detailLines 为空
         authenticateUser();
-        repository_.deferGetOrderDetail = true;
+        repository_->deferGetOrderDetail = true;
 
         bool callbackCalled = false;
         InboundOrderDetailResult result;
@@ -1047,7 +1050,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingGetOrderDetail());
+        QVERIFY(repository_->hasPendingGetOrderDetail());
 
         // 构造一个 detailLines 为空的 DTO（其余字段合法）
         InboundOrderDetailDto detail;
@@ -1068,7 +1071,7 @@ private slots:
         detail.confirmedAt = std::nullopt;
 
         // Act：完成挂起操作
-        repository_.completePendingGetOrderDetail(
+        repository_->completePendingGetOrderDetail(
             InboundOrderDetailResult { true, detail, std::nullopt });
 
         // Assert：Service 校验到 detailLines 为空，返回 InvalidInboundOrder
@@ -1083,7 +1086,7 @@ private slots:
     {
         // Arrange：已认证，延迟模式，仓库返回成功但 header 字段无效（id=0）
         authenticateUser();
-        repository_.deferGetOrderDetail = true;
+        repository_->deferGetOrderDetail = true;
 
         bool callbackCalled = false;
         InboundOrderDetailResult result;
@@ -1096,7 +1099,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingGetOrderDetail());
+        QVERIFY(repository_->hasPendingGetOrderDetail());
 
         // 构造一个 id=0 的无效 DTO
         InboundOrderDetailDto detail;
@@ -1125,7 +1128,7 @@ private slots:
         detail.detailLines.append(line);
 
         // Act
-        repository_.completePendingGetOrderDetail(
+        repository_->completePendingGetOrderDetail(
             InboundOrderDetailResult { true, detail, std::nullopt });
 
         // Assert：Service 校验到 header 无效，返回 InvalidInboundOrder
@@ -1140,7 +1143,7 @@ private slots:
     {
         // Arrange：已认证，延迟模式，仓库返回成功但行字段无效（productId=0）
         authenticateUser();
-        repository_.deferGetOrderDetail = true;
+        repository_->deferGetOrderDetail = true;
 
         bool callbackCalled = false;
         InboundOrderDetailResult result;
@@ -1153,7 +1156,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingGetOrderDetail());
+        QVERIFY(repository_->hasPendingGetOrderDetail());
 
         // 构造 header 合法但行无效的 DTO
         InboundOrderDetailDto detail;
@@ -1182,7 +1185,7 @@ private slots:
         detail.detailLines.append(line);
 
         // Act
-        repository_.completePendingGetOrderDetail(
+        repository_->completePendingGetOrderDetail(
             InboundOrderDetailResult { true, detail, std::nullopt });
 
         // Assert：Service 校验到行无效，返回 InvalidInboundOrder
@@ -1197,7 +1200,7 @@ private slots:
     {
         // Arrange：已认证，延迟模式，仓库返回成功但汇总数据不匹配
         authenticateUser();
-        repository_.deferGetOrderDetail = true;
+        repository_->deferGetOrderDetail = true;
 
         bool callbackCalled = false;
         InboundOrderDetailResult result;
@@ -1210,7 +1213,7 @@ private slots:
                 result = res;
             });
 
-        QVERIFY(repository_.hasPendingGetOrderDetail());
+        QVERIFY(repository_->hasPendingGetOrderDetail());
 
         // 构造 header 和行都合法，但 lineCount 与实际行数不一致的 DTO
         InboundOrderDetailDto detail;
@@ -1248,7 +1251,7 @@ private slots:
         detail.detailLines.append(line2);
 
         // Act
-        repository_.completePendingGetOrderDetail(
+        repository_->completePendingGetOrderDetail(
             InboundOrderDetailResult { true, detail, std::nullopt });
 
         // Assert：Service 校验到 lineCount(3) != 实际行数(2)，返回 InvalidInboundOrder
@@ -1264,12 +1267,12 @@ private slots:
         // Arrange：已认证，创建含 2 行的草稿订单
         authenticateUser();
 
-        repository_.operatorNames[1] = QStringLiteral("Test User");
-        repository_.warehouseNames[1] = QStringLiteral("Test Warehouse");
-        repository_.productCodes[1] = QStringLiteral("P001");
-        repository_.productNames[1] = QStringLiteral("Product A");
-        repository_.productCodes[2] = QStringLiteral("P002");
-        repository_.productNames[2] = QStringLiteral("Product B");
+        repository_->operatorNames[1] = QStringLiteral("Test User");
+        repository_->warehouseNames[1] = QStringLiteral("Test Warehouse");
+        repository_->productCodes[1] = QStringLiteral("P001");
+        repository_->productNames[1] = QStringLiteral("Product A");
+        repository_->productCodes[2] = QStringLiteral("P002");
+        repository_->productNames[2] = QStringLiteral("Product B");
 
         CreateInboundOrderRequest request;
         request.supplier = QStringLiteral("Test Supplier");
@@ -1336,12 +1339,12 @@ private slots:
         // Arrange：已认证，创建并确认含 2 行的订单
         authenticateUser();
 
-        repository_.operatorNames[1] = QStringLiteral("Test User");
-        repository_.warehouseNames[1] = QStringLiteral("Test Warehouse");
-        repository_.productCodes[1] = QStringLiteral("P001");
-        repository_.productNames[1] = QStringLiteral("Product A");
-        repository_.productCodes[2] = QStringLiteral("P002");
-        repository_.productNames[2] = QStringLiteral("Product B");
+        repository_->operatorNames[1] = QStringLiteral("Test User");
+        repository_->warehouseNames[1] = QStringLiteral("Test Warehouse");
+        repository_->productCodes[1] = QStringLiteral("P001");
+        repository_->productNames[1] = QStringLiteral("Product A");
+        repository_->productCodes[2] = QStringLiteral("P002");
+        repository_->productNames[2] = QStringLiteral("Product B");
 
         CreateInboundOrderRequest request;
         request.supplier = QStringLiteral("Test Supplier");
@@ -1425,7 +1428,7 @@ private slots:
         QObject* tempOwner = new QObject();
         bool callbackCalled = false;
 
-        repository_.deferGetOrderDetail = true;
+        repository_->deferGetOrderDetail = true;
 
         // Act
         service_->getOrderDetail(
@@ -1435,13 +1438,13 @@ private slots:
                 callbackCalled = true;
             });
 
-        QVERIFY(repository_.hasPendingGetOrderDetail());
+        QVERIFY(repository_->hasPendingGetOrderDetail());
 
         // 销毁 owner
         delete tempOwner;
 
         // 完成挂起操作
-        repository_.completePendingGetOrderDetailSuccess();
+        repository_->completePendingGetOrderDetailSuccess();
 
         // Assert：回调不应被调用
         QVERIFY(!callbackCalled);

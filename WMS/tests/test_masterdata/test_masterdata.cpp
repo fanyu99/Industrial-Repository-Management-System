@@ -6,6 +6,8 @@
 #include <QTest>
 #include <QTimer>
 #include <QUuid>
+#include <memory>
+#include <utility>
 
 #include "AppError.h"
 #include "AuthenticatedUser.h"
@@ -467,7 +469,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         MasterDataService service(repository, sessionManager);
 
@@ -509,7 +511,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         MasterDataService service(repository, sessionManager);
 
@@ -555,7 +557,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
         MasterDataService service(repository, sessionManager);
@@ -597,7 +599,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
         MasterDataService service(repository, sessionManager);
@@ -643,7 +645,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
         MasterDataService service(repository, sessionManager);
@@ -667,7 +669,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
         MasterDataService service(repository, sessionManager);
@@ -688,7 +690,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
         MasterDataService service(repository, sessionManager);
@@ -712,7 +714,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
         MasterDataService service(repository, sessionManager);
@@ -736,7 +738,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Operator);
         MasterDataService service(repository, sessionManager);
@@ -755,7 +757,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         MasterDataService service(repository, sessionManager);
 
@@ -776,7 +778,7 @@ private slots:
             QSKIP("DatabaseExecutor not ready, skipping");
         }
 
-        MySqlMasterDataRepository repository(executor);
+        auto* repository = new MySqlMasterDataRepository(executor);
         SessionManager sessionManager;
         loginAs(sessionManager, Role::Admin);
         MasterDataService service(repository, sessionManager);

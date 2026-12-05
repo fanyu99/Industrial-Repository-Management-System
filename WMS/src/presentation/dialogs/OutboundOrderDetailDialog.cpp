@@ -14,7 +14,6 @@ OutboundOrderDetailDialog::OutboundOrderDetailDialog(QWidget* parent)
     , ui(new Ui::OutboundOrderDetailDialog)
 {
     ui->setupUi(this);
-    this->setAttribute(Qt::WA_DeleteOnClose);
     mainLayout = ui->mainLayout;
     formLayout = ui->formLayout;
     orderNoLabel = ui->OutboundOrderDetailDialog_orderNoLabel;

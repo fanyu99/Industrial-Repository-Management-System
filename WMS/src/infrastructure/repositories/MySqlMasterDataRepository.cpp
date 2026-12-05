@@ -9,11 +9,9 @@ int MySqlMasterDataRepository::CategoryColumnCount = 4;
 // 仓库列数
 int MySqlMasterDataRepository::WarehouseColumnCount = 4;
 
-MySqlMasterDataRepository::MySqlMasterDataRepository(DatabaseExecutor& executor, QObject* parent)
-    : executor_(executor)
-    , QObject(parent)
+MySqlMasterDataRepository::MySqlMasterDataRepository(Router& router)
+    : router_(router)
 {
-    connect(&executor_, &DatabaseExecutor::taskFinished, this, &MySqlMasterDataRepository::onTaskFinished);
 }
 // 映射数据库错误为应用错误
 AppError MySqlMasterDataRepository::mapDatabaseErrorToAppError(const DatabaseError& error)
@@ -48,19 +46,6 @@ AppError MySqlMasterDataRepository::mapDatabaseErrorToAppError(const DatabaseErr
     }
 }
 
-// 任务完成
-void MySqlMasterDataRepository::onTaskFinished(const DatabaseResult& result)
-{
-    auto ite = pending_.find(result.requestId);
-    if (ite == pending_.end())
-        return;
-    auto pending = std::move(ite.value());
-    pending_.erase(ite);
-    if (pending.owner.isNull())
-        return;
-    if (pending.handler)
-        pending.handler(result);
-}
 
 // 列出所有单位(是否仅激活)
 void MySqlMasterDataRepository::listUnits(bool activeOnly, QObject* owner, const UnitListCallback callback)
@@ -81,12 +66,14 @@ void MySqlMasterDataRepository::listUnits(bool activeOnly, QObject* owner, const
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
     task.requestId = QUuid::createUuid();
-    // 提交到pending_
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), activeOnly](const DatabaseResult& result) {
+    // 提交任务到Router
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), activeOnly, this](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("查询单位数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(UnitListResult {
                                                                 false,
                                                                 std::nullopt,
@@ -144,9 +131,7 @@ void MySqlMasterDataRepository::listUnits(bool activeOnly, QObject* owner, const
                                                             true,
                                                             std::make_optional<QVector<UnitDto>>(units),
                                                             std::nullopt });
-                                                    } });
-    // 提交任务
-    executor_.submitTask(task);
+                                                    });
 }
 // 列出所有分类
 void MySqlMasterDataRepository::listCategories(bool activeOnly, QObject* owner, const CategoryListCallback callback)
@@ -166,12 +151,14 @@ void MySqlMasterDataRepository::listCategories(bool activeOnly, QObject* owner, 
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
     task.requestId = QUuid::createUuid();
-    // 提交到pending_
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), activeOnly](const DatabaseResult& result) {
+    // 提交任务到Router
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), activeOnly, this](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("查询分类数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(CategoryListResult {
                                                                 false,
                                                                 std::nullopt,
@@ -229,9 +216,7 @@ void MySqlMasterDataRepository::listCategories(bool activeOnly, QObject* owner, 
                                                             true,
                                                             std::make_optional<QVector<CategoryDto>>(categories),
                                                             std::nullopt });
-                                                    } });
-    // 提交任务
-    executor_.submitTask(task);
+                                                    });
 }
 // 列出所有仓库
 void MySqlMasterDataRepository::listWarehouses(bool activeOnly, QObject* owner, const WarehouseListCallback callback)
@@ -251,12 +236,14 @@ void MySqlMasterDataRepository::listWarehouses(bool activeOnly, QObject* owner, 
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
     task.requestId = QUuid::createUuid();
-    // 提交到pending_
-    pending_.insert(task.requestId, PendingRequest { ownerPtr, [ownerPtr, callback = std::move(callback), activeOnly](const DatabaseResult& result) {
+    // 提交任务到Router
+    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), activeOnly, this](const DatabaseResult& result) {
                                                         // 校验参数
                                                         if (ownerPtr.isNull() || !callback)
                                                             return;
                                                         if (!result.isSucceeded()) {
+                                                            log_.error(QStringLiteral("查询仓库数据库任务失败: %1 %2")
+                                                                           .arg(result.error.message, result.error.databaseText));
                                                             callback(WarehouseListResult {
                                                                 false,
                                                                 std::nullopt,
@@ -314,7 +301,5 @@ void MySqlMasterDataRepository::listWarehouses(bool activeOnly, QObject* owner, 
                                                             true,
                                                             std::make_optional<QVector<WarehouseDto>>(warehouses),
                                                             std::nullopt });
-                                                    } });
-    // 提交任务
-    executor_.submitTask(task);
+                                                    });
 }

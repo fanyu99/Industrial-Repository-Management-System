@@ -4,13 +4,19 @@
 #include <utility>
 
 InventoryService::InventoryService(
-    IInventoryRepository& repository,
+    IInventoryRepository* repository,
     SessionManager& sessionManager,
     QObject* parent)
     : repository_(repository)
     , sessionManager_(sessionManager)
     , QObject(parent)
 {
+}
+
+// 是否认证
+bool InventoryService::isAuthenticated() const
+{
+    return sessionManager_.isAuthenticated();
 }
 
 // 设置当前用户
@@ -41,6 +47,7 @@ bool InventoryService::hasPermission(Permission permission) const noexcept
 std::optional<AppError> InventoryService::authorize(Permission permission) const noexcept
 {
     if (!sessionManager_.isAuthenticated()) {
+        log_.warning(QStringLiteral("权限校验失败: 用户未登录"));
         return AppError {
             AppErrorCategory::Auth,
             AppErrorCode::NotAuthenticated,
@@ -48,6 +55,7 @@ std::optional<AppError> InventoryService::authorize(Permission permission) const
         };
     }
     if (!hasPermission(permission)) {
+        log_.warning(QStringLiteral("权限校验失败: 权限不足"));
         return AppError::permissionDenied();
     }
     return std::nullopt;
@@ -131,17 +139,22 @@ void InventoryService::listBalances(
     }
 
     // 查询并回调
-    repository_.listBalances(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const BalancePageResult& result) {
+    repository_->listBalances(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const BalancePageResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存余额时出现未知错误") };
+            log_.error(QStringLiteral("listBalances 失败: %1").arg(error.errorMessage));
             callback(BalancePageResult {
                 false,
                 PageResult<InventoryBalanceListItemDto> {},
-                result.error.has_value() ? result.error : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存余额时出现未知错误") } });
+                error });
             return;
         }
         if (result.error.has_value()) {
+            log_.error(QStringLiteral("listBalances 失败: %1").arg(result.error.value().errorMessage));
             callback(BalancePageResult { false, PageResult<InventoryBalanceListItemDto> {}, result.error });
             return;
         }
@@ -182,17 +195,22 @@ void InventoryService::listMovements(
     }
 
     // 查询并回调
-    repository_.listMovements(query, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const MovementPageResult& result) {
+    repository_->listMovements(query, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const MovementPageResult& result) {
         if (ownerPtr.isNull() || !callback)
             return;
         if (!result.success) {
+            const AppError error = result.error.has_value()
+                ? result.error.value()
+                : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存流水时出现未知错误") };
+            log_.error(QStringLiteral("listMovements 失败: %1").arg(error.errorMessage));
             callback(MovementPageResult {
                 false,
                 PageResult<InventoryMovementListItemDto> {},
-                result.error.has_value() ? result.error : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存流水时出现未知错误") } });
+                error });
             return;
         }
         if (result.error.has_value()) {
+            log_.error(QStringLiteral("listMovements 失败: %1").arg(result.error.value().errorMessage));
             callback(MovementPageResult { false, PageResult<InventoryMovementListItemDto> {}, result.error });
             return;
         }
