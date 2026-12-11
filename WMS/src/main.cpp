@@ -23,36 +23,13 @@ void registerTypes() {
 }
 } // namespace
 int main(int argc, char *argv[]) {
+  // 注册动态类型
   registerTypes();
   Logger &logger = Logger::instance();
   QApplication app(argc, argv);
-  // ConfigPath
-  QStringList candidates = {
-      QStringLiteral("./config.ini"),                     // cwd
-      QStringLiteral("../config.ini"),                    // cwd 上级
-      QApplication::applicationDirPath() + "/config.ini", // 与可执行文件同目录
-      QApplication::applicationDirPath() + "/../config.ini", // 可执行文件上级
-      QApplication::applicationDirPath() +
-          "/../../config.ini", // 可执行文件上两级
-      QApplication::applicationDirPath() +
-          "/../../../config.ini", // 可执行文件上三级
-      QApplication::applicationDirPath() +
-          "/../../../../config.ini", // 可执行文件上四级
-
-      QApplication::applicationDirPath() +
-          "/../../../../../config.ini", // 可执行文件上五级
-  };
-  QString configPath;
-  for (const auto &path : candidates) {
-    if (QFile::exists(path))
-      configPath = path;
-  }
-  if (configPath.isEmpty()) {
-    logger.error(QStringLiteral("main"),
-                 QStringLiteral("未找到配置文件 config.ini"));
-  }
+  // 加载配置，并连接数据库
   // Config
-  ConfigManager configManager(configPath);
+  ConfigManager configManager;
   DatabaseConfig databaseConfig = configManager.loadDatabaseConfig();
   LoginConfig loginConfig = configManager.loadLoginConfig();
 

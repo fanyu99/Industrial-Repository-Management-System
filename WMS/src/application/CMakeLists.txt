@@ -47,4 +47,5 @@ target_link_libraries(WmsApplication PUBLIC
     WmsCore
     Qt6::Core
     Qt6::Network
+    Qt6::Widgets
 )

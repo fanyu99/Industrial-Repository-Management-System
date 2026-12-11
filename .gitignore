@@ -22,7 +22,8 @@ Testing/
 *.lo
 *.o
 *.obj
-
+*.cmake_db/
+cmake_db/
 # Agent / 工具缓存
 *.agent
 .agents/
