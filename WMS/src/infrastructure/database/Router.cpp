@@ -12,14 +12,16 @@ Router::Router(const DatabaseConfig &config, QObject *parent)
 }
 
 void Router::submit(const DatabaseTask &task, QObject *owner,
-                    DatabaseResultHandler handler) {
-  if (!owner || !handler)
+                    SignalEmitter emitter) {
+  if (!owner || !emitter)
     return;
+  // 先insert之后再进行提交任务，否则不会调用回调函数处理已经失效的任务
   DatabaseTask prepare = task;
   if (prepare.requestId.isNull())
     prepare.requestId = QUuid::createUuid();
   const QUuid requestId = prepare.requestId;
-  pendingCallbacks_.insert(requestId, PendingRequest{owner, handler});
+  pendingCallbacks_.insert(requestId,
+                           PendingRequest{owner, std::move(emitter)});
   executor_.submitTask(std::move(prepare));
 }
 
@@ -32,8 +34,8 @@ void Router::onTaskFinished(const DatabaseResult &result) {
   pendingCallbacks_.erase(ite);
   if (pending.owner.isNull())
     return;
-  if (pending.handler)
-    pending.handler(result);
+  if (pending.emitter)
+    pending.emitter(result);
 }
 
 AppError Router::mapDatabaseErrorToAppError(const DatabaseError &error) {

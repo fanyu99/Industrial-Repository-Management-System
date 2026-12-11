@@ -237,7 +237,8 @@ using DatabaseResultHandler = std::function<void(const DatabaseResult &)>;
 // 12. 待处理请求上下文
 struct PendingRequest {
   QPointer<QObject> owner;
-  DatabaseResultHandler handler;
+  DatabaseResultHandler
+      emitter; // 信号发射器(Repository构造,最终发出Service的信号)
 };
 // 注册元类型,用于信号槽传递等
 // 只要自定义的类型会经过跨线程的信号槽,就要注册元类型

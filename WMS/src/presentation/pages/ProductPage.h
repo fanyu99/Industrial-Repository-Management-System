@@ -16,6 +16,7 @@
 #include <QPushButton>
 #include <QString>
 #include <QTableView>
+#include <QUuid>
 #include <optional>
 namespace Ui {
 class ProductPage;
@@ -60,9 +61,21 @@ public slots:
     void loadCategorySearchOptions(); // 加载分类搜索选项
     void setCurrentFilter(const ProductFilter& filter); // 设置当前筛选器
     [[nodiscard]] PageRequest currentPageRequest() const; // 获取当前分页请求参数
+
+private slots:
+    void onProductsListed(QUuid opRequestId, const ProductPageResult& result); // 产品列表结果
+    void onProductCreated(QUuid opRequestId, const ProductOperationResult& result); // 产品创建结果
+    void onProductUpdated(QUuid opRequestId, const ProductOperationResult& result); // 产品更新结果
+    void onProductActiveSet(QUuid opRequestId, std::optional<AppError> error); // 产品状态设置结果
+
 private:
     Ui::ProductPage* ui{nullptr};
-    quint64 listRequestSeq_ { 0 }; // 列表请求序列号(用于判断是否是最新的请求)
+    void connectProductServiceSignals(); // 连接产品服务的结果信号
+    QUuid productsListedOpRequestId_; // 列表请求的最新操作请求ID
+    QUuid productCreatedOpRequestId_; // 创建请求的最新操作请求ID
+    QUuid productUpdatedOpRequestId_; // 更新请求的最新操作请求ID
+    QUuid productActiveSetOpRequestId_; // 状态设置请求的最新操作请求ID
+    bool productActiveSetTarget_ { false }; // 状态设置请求的目标激活状态(用于提示消息)
     QPushButton* createBtn; // 创建产品按钮
     QPushButton* editBtn; // 编辑产品按钮
     QPushButton* setActiveBtn; // 设置产品状态按钮(启用/禁用)
