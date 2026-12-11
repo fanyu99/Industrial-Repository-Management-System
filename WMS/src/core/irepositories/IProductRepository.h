@@ -8,7 +8,7 @@
 
 #include <QObject>
 #include <QString>
-#include <functional>
+#include <QUuid>
 #include <optional>
 // 操作结果
 struct ProductOperationResult {
@@ -28,48 +28,57 @@ struct ProductOptionsResult {
     QVector<ProductOptionDto> productOptions; // 产品选项
     std::optional<AppError> error;
 };
-class IProductRepository {
+class IProductRepository : public QObject {
+    Q_OBJECT
 public:
-    using PageCallback = std::function<void(const ProductPageResult&)>; // 分页回调
-    using OperateCallback = std::function<void(const ProductOperationResult&)>; // 操作回调
-    using ActiveCallback = std::function<void(std::optional<AppError> error)>; // 状态设置回调
-    using OptionsCallback = std::function<void(const ProductOptionsResult&)>; // 选项回调
-    virtual ~IProductRepository() = default;
+    explicit IProductRepository(QObject* parent = nullptr)
+        : QObject(parent) {
+    }
+    ~IProductRepository() override = default;
     // 根据条件分页列出产品
     virtual void listProducts(
         const ProductFilter& filter,
         const PageRequest& pageRequest,
-        QObject* owner,
-        PageCallback callback_)
+        QUuid opRequestId)
         = 0;
     // 列出所有产品选项(默认仅激活)
-    virtual void listProductOptions(QObject* owner, OptionsCallback callback, bool activeOnly = true) = 0;
+    virtual void listProductOptions(QUuid opRequestId, bool activeOnly = true) = 0;
     // 通过编码找物品,让ProductService检查编码唯一性
     virtual void findByCode(
         const QString& code,
-        QObject* owner,
-        OperateCallback callback)
+        QUuid opRequestId)
         = 0;
     // 创建物品,由ProductService校验是否合法
     virtual void createProduct(
         const Product& product,
         const AuditContext& auditContext,
-        QObject* owner,
-        OperateCallback callback)
+        QUuid opRequestId)
         = 0;
     // 更新物品,由ProductService校验是否合法与编码唯一性
     virtual void updateProduct(
         const Product& product,
         const AuditContext& auditContext,
-        QObject* owner,
-        OperateCallback callback)
+        QUuid opRequestId)
         = 0;
     // 设置物品状态,软删除
     virtual void setProductActive(
         quint32 id,
         bool active,
         const AuditContext& auditContext,
-        QObject* owner,
-        ActiveCallback callback)
+        QUuid opRequestId)
         = 0;
+
+signals:
+    // 产品列表结果
+    void productsListed(QUuid opRequestId, const ProductPageResult& result);
+    // 产品选项结果
+    void productOptionsLoaded(QUuid opRequestId, const ProductOptionsResult& result);
+    // 产品查找结果(编码查重)
+    void productFound(QUuid opRequestId, const ProductOperationResult& result);
+    // 产品创建结果
+    void productCreated(QUuid opRequestId, const ProductOperationResult& result);
+    // 产品更新结果
+    void productUpdated(QUuid opRequestId, const ProductOperationResult& result);
+    // 产品状态设置结果
+    void productActiveSet(QUuid opRequestId, std::optional<AppError> error);
 };

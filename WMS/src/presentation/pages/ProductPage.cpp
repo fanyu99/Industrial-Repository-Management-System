@@ -18,6 +18,9 @@ void ProductPage::init(ProductService *productService,
   masterDataService_ = masterDataService;
   tableModel_ = tableModel;
 
+  // 连接产品服务的结果信号
+  connectProductServiceSignals();
+
   ui->setupUi(this);
   setWindowTitle(QStringLiteral("产品页"));
   if (productService_) {
@@ -95,6 +98,9 @@ ProductPage::ProductPage(ProductService *ps,
                          ProductTableModel *tableModel, QWidget *parent)
     : QWidget(parent), ui(new Ui::ProductPage), productService_{ps},
       masterDataService_{masterDataService}, tableModel_{tableModel} {
+  // 连接产品服务的结果信号
+  connectProductServiceSignals();
+
   ui->setupUi(this);
   setWindowTitle(QStringLiteral("产品页"));
   if (productService_) {
@@ -168,6 +174,19 @@ ProductPage::ProductPage(ProductService *ps,
 }
 
 ProductPage::~ProductPage() { delete ui; }
+// 连接产品服务的结果信号
+void ProductPage::connectProductServiceSignals() {
+  if (!productService_)
+    return;
+  connect(productService_, &ProductService::productsListed, this,
+          &ProductPage::onProductsListed, Qt::UniqueConnection);
+  connect(productService_, &ProductService::productCreated, this,
+          &ProductPage::onProductCreated, Qt::UniqueConnection);
+  connect(productService_, &ProductService::productUpdated, this,
+          &ProductPage::onProductUpdated, Qt::UniqueConnection);
+  connect(productService_, &ProductService::productActiveSet, this,
+          &ProductPage::onProductActiveSet, Qt::UniqueConnection);
+}
 // 设置当前用户
 void ProductPage::setCurrentUser(const AuthenticatedUser &user) {
   this->productService_->setCurrentUser(user);
@@ -250,7 +269,8 @@ void ProductPage::setPageState(ProductPageState state) {
 // 重新加载当前页面(以最新的请求为主)
 void ProductPage::reloadCurrentPage() {
 
-  const auto requestSeq = ++listRequestSeq_; // 当前的请求序列号
+  const QUuid opRequestId =
+      (productsListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
   if (!productService_) {
     setPageState(ProductPageState::Error);
     showErrorMessage(QStringLiteral("产品服务不可用"));
@@ -267,34 +287,7 @@ void ProductPage::reloadCurrentPage() {
 
   // 采用重新查询方式刷新页面数据
   // 使用ProductService来进行获取产品列表(刷新当前页面)
-  productService_->listProducts(
-      currentFilter_, currentRequest_, this,
-      [this, requestSeq](const ProductPageResult &result) {
-        // 检查是否是最新的请求
-        if (requestSeq != listRequestSeq_) {
-          return;
-        }
-        // 如果失败,更改状态并显示错误
-        if (!result.success) {
-          setPageState(ProductPageState::Error);
-          if (result.error.has_value())
-            showOperationError(result.error.value());
-          else
-            showErrorMessage(QStringLiteral("未知错误!"));
-          return;
-        }
-        // 设置页面
-        tableModel_->setPage(result.page);
-        if (result.page.items.isEmpty()) {
-          setPageState(ProductPageState::Empty);
-          pageNavigator_->updatePageInfo(tableModel_->page(),
-                                         tableModel_->totalPages());
-          return;
-        }
-        setPageState(ProductPageState::Ready);
-        pageNavigator_->updatePageInfo(tableModel_->page(),
-                                       tableModel_->totalPages());
-      });
+  productService_->listProducts(currentFilter_, currentRequest_, opRequestId);
 }
 // 获取当前选中的产品DTO
 std::optional<ProductListItemDto> ProductPage::selectedProductDto() const {
@@ -433,21 +426,9 @@ void ProductPage::onCreateClicked() {
   product.active = request.active;
   // 创建
   setPageState(ProductPageState::Loading);
-  productService_->createProduct(
-      product, this,
-      // 回调函数,刷新页面
-      [this](const ProductOperationResult &result) {
-        if (!result.success) {
-          setPageState(ProductPageState::Error);
-          if (result.error.has_value())
-            showOperationError(result.error.value());
-          else
-            showErrorMessage(QStringLiteral("未知错误!"));
-          return;
-        }
-        showInformationMessage(QStringLiteral("创建产品成功!"));
-        reloadCurrentPage(); // 重新加载
-      });
+  const QUuid opRequestId =
+      (productCreatedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
+  productService_->createProduct(product, opRequestId);
 }
 // 更新产品
 void ProductPage::onEditClicked() {
@@ -513,21 +494,9 @@ void ProductPage::onEditClicked() {
   product.active = request.active;
   // 更新
   setPageState(ProductPageState::Loading);
-  productService_->updateProduct(
-      product, this,
-      // 回调函数,刷新页面
-      [this](const ProductOperationResult &result) {
-        if (!result.success) {
-          setPageState(ProductPageState::Error);
-          if (result.error.has_value())
-            showOperationError(result.error.value());
-          else
-            showErrorMessage(QStringLiteral("未知错误!"));
-          return;
-        }
-        showInformationMessage(QStringLiteral("更新产品成功!"));
-        reloadCurrentPage(); // 重新加载
-      });
+  const QUuid opRequestId =
+      (productUpdatedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
+  productService_->updateProduct(product, opRequestId);
 }
 // 设置产品状态
 void ProductPage::onSetActiveClicked() {
@@ -567,20 +536,87 @@ void ProductPage::onSetActiveClicked() {
   }
   // 设置产品状态
   setPageState(ProductPageState::Loading);
-  productService_->setProductActive(
-      productDto->id, oppositeActive, this,
-      // 回调函数,刷新页面
-      [this, oppositeActive](std::optional<AppError> error) {
-        if (error.has_value()) {
-          setPageState(ProductPageState::Error);
-          showOperationError(error.value());
-          return;
-        }
-        showInformationMessage(oppositeActive
-                                   ? QStringLiteral("启用产品成功!")
-                                   : QStringLiteral("禁用产品成功!"));
-        reloadCurrentPage(); // 重新加载
-      });
+  productActiveSetTarget_ = oppositeActive;
+  const QUuid opRequestId =
+      (productActiveSetOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
+  productService_->setProductActive(productDto->id, oppositeActive, opRequestId);
+}
+// 产品列表结果
+void ProductPage::onProductsListed(QUuid opRequestId,
+                                   const ProductPageResult &result) {
+  // 检查是否是最新的请求
+  if (opRequestId != productsListedOpRequestId_)
+    return;
+  // 如果失败,更改状态并显示错误
+  if (!result.success) {
+    setPageState(ProductPageState::Error);
+    if (result.error.has_value())
+      showOperationError(result.error.value());
+    else
+      showErrorMessage(QStringLiteral("未知错误!"));
+    return;
+  }
+  // 设置页面
+  tableModel_->setPage(result.page);
+  if (result.page.items.isEmpty()) {
+    setPageState(ProductPageState::Empty);
+    pageNavigator_->updatePageInfo(tableModel_->page(),
+                                   tableModel_->totalPages());
+    return;
+  }
+  setPageState(ProductPageState::Ready);
+  pageNavigator_->updatePageInfo(tableModel_->page(),
+                                 tableModel_->totalPages());
+}
+// 产品创建结果
+void ProductPage::onProductCreated(QUuid opRequestId,
+                                   const ProductOperationResult &result) {
+  // 检查是否是最新的请求
+  if (opRequestId != productCreatedOpRequestId_)
+    return;
+  if (!result.success) {
+    setPageState(ProductPageState::Error);
+    if (result.error.has_value())
+      showOperationError(result.error.value());
+    else
+      showErrorMessage(QStringLiteral("未知错误!"));
+    return;
+  }
+  showInformationMessage(QStringLiteral("创建产品成功!"));
+  reloadCurrentPage(); // 重新加载
+}
+// 产品更新结果
+void ProductPage::onProductUpdated(QUuid opRequestId,
+                                   const ProductOperationResult &result) {
+  // 检查是否是最新的请求
+  if (opRequestId != productUpdatedOpRequestId_)
+    return;
+  if (!result.success) {
+    setPageState(ProductPageState::Error);
+    if (result.error.has_value())
+      showOperationError(result.error.value());
+    else
+      showErrorMessage(QStringLiteral("未知错误!"));
+    return;
+  }
+  showInformationMessage(QStringLiteral("更新产品成功!"));
+  reloadCurrentPage(); // 重新加载
+}
+// 产品状态设置结果
+void ProductPage::onProductActiveSet(QUuid opRequestId,
+                                     std::optional<AppError> error) {
+  // 检查是否是最新的请求
+  if (opRequestId != productActiveSetOpRequestId_)
+    return;
+  if (error.has_value()) {
+    setPageState(ProductPageState::Error);
+    showOperationError(error.value());
+    return;
+  }
+  showInformationMessage(productActiveSetTarget_
+                             ? QStringLiteral("启用产品成功!")
+                             : QStringLiteral("禁用产品成功!"));
+  reloadCurrentPage(); // 重新加载
 }
 // 更新操作按钮的状态
 void ProductPage::updateActions() {

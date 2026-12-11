@@ -1,5 +1,5 @@
 # WMS 核心：纯数据类型 + 仓库抽象接口
-qt_add_library(WmsCore INTERFACE
+qt_add_library(WmsCore STATIC
     types/AppError.h
     types/AuditLogDto.h
     types/DatabaseTypes.h
@@ -34,11 +34,11 @@ qt_add_library(WmsCore INTERFACE
     irepositories/IRepositoryFactory.h
 )
 
-target_include_directories(WmsCore INTERFACE
+target_include_directories(WmsCore PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/types
     ${CMAKE_CURRENT_SOURCE_DIR}/irepositories
 )
 
-target_link_libraries(WmsCore INTERFACE
+target_link_libraries(WmsCore PUBLIC
     Qt6::Core
 )

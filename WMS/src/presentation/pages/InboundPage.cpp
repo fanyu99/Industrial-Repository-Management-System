@@ -389,25 +389,29 @@ void InboundPage::loadInboundDialogProductOptions(InboundEditDialog& dialog, boo
     }
 
     const quint64 productReloadId = dialog.beginProductReload();
+    const QUuid opRequestId = QUuid::createUuid();
     QPointer<InboundEditDialog> dialogPtr(&dialog);
 
-    productService_->listProductOptions(
-        &dialog,
-        [this, dialogPtr, productReloadId](const ProductOptionsResult& result) {
-            if (!dialogPtr || !dialogPtr->isCurrentProductReload(productReloadId)) {
-                return;
-            }
+    // 连接本次请求的结果信号,对话框销毁时自动断开
+    connect(productService_, &ProductService::productOptionsLoaded, &dialog,
+            [this, dialogPtr, productReloadId, opRequestId](QUuid id, const ProductOptionsResult& result) {
+                if (id != opRequestId) {
+                    return;
+                }
+                if (!dialogPtr || !dialogPtr->isCurrentProductReload(productReloadId)) {
+                    return;
+                }
 
-            if (!result.success) {
-                dialogPtr->finishProductReload(productReloadId, false);
-                showErrorMessage(QStringLiteral("加载产品选项失败"));
-                return;
-            }
+                if (!result.success) {
+                    dialogPtr->finishProductReload(productReloadId, false);
+                    showErrorMessage(QStringLiteral("加载产品选项失败"));
+                    return;
+                }
 
-            dialogPtr->setProductOptions(result.productOptions);
-            dialogPtr->finishProductReload(productReloadId, true);
-        },
-        isActiveOnly);
+                dialogPtr->setProductOptions(result.productOptions);
+                dialogPtr->finishProductReload(productReloadId, true);
+            });
+    productService_->listProductOptions(opRequestId, isActiveOnly);
 }
 
 // 总API:加载仓库与产品数据到入库编辑对话框

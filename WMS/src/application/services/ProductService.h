@@ -6,9 +6,10 @@
 #include "PageDto.h"
 #include "Permission.h"
 #include "SessionManager.h"
+#include <QHash>
 #include <QObject>
+#include <QUuid>
 #include <memory>
-#include <QPointer>
 #include <optional>
 
 // 产品校验:业务规则(创建,查找等)及权限边界
@@ -20,10 +21,6 @@ public:
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~ProductService() = default;
-    using PageCallback = IProductRepository::PageCallback; // 分页回调
-    using OperateCallback = IProductRepository::OperateCallback; // 操作回调
-    using ActiveCallback = IProductRepository::ActiveCallback; // 状态设置回调
-    using OptionsCallback = IProductRepository::OptionsCallback; // 产品选项结果回调
         // 是否认证
         [[nodiscard]] bool isAuthenticated() const override;
         // 设置当前用户
@@ -51,29 +48,42 @@ public:
     void listProducts(
         const ProductFilter& filter,
         const PageRequest& pageRequest,
-        QObject* owner,
-        PageCallback callback);
+        QUuid opRequestId);
     // 获取产品选项
     void listProductOptions(
-        QObject* owner, OptionsCallback callback,
-        bool activeOnly = true);
+        QUuid opRequestId, bool activeOnly = true);
     // 创建产品
     void createProduct(
         const Product& product,
-        QObject* owner,
-        OperateCallback callback);
+        QUuid opRequestId);
     // 更新产品
     void updateProduct(
         const Product& product,
-        QObject* owner,
-        OperateCallback callback);
+        QUuid opRequestId);
     // 启用/禁用产品
     void setProductActive(quint32 id,
-        bool active, QObject* owner,
-        ActiveCallback callback);
+        bool active, QUuid opRequestId);
+
+signals:
+    // 产品列表结果
+    void productsListed(QUuid opRequestId, const ProductPageResult& result);
+    // 产品选项结果
+    void productOptionsLoaded(QUuid opRequestId, const ProductOptionsResult& result);
+    // 产品创建结果
+    void productCreated(QUuid opRequestId, const ProductOperationResult& result);
+    // 产品更新结果
+    void productUpdated(QUuid opRequestId, const ProductOperationResult& result);
+    // 产品状态设置结果
+    void productActiveSet(QUuid opRequestId, std::optional<AppError> error);
+
+private slots:
+    // 编码查重结果,用于继续创建/更新流程
+    void onProductFound(QUuid opRequestId, const ProductOperationResult& result);
 
 private:
     std::unique_ptr<IProductRepository> repository_;
     SessionManager& sessionManager_;
+    QHash<QUuid, Product> pendingCreateFinds_; // 创建流程中等待编码查重的产品
+    QHash<QUuid, Product> pendingUpdateFinds_; // 更新流程中等待编码查重的产品
     LogContext log_ { Logger::instance(), QStringLiteral("ProductService") }; // 日志上下文
 };

@@ -6,20 +6,29 @@ MySqlProductRepository::MySqlProductRepository(
     : router_(router)
 {
 }
-// 通过ID查找产品
-// 1. 校验参数
-// 2. 创建查询语句和任务
-// 3. 提交任务到执行器Executor(仅放入队列中)
-// 4. 注册lambda回调,等待任务执行完成发送完成信号(taskFinished)后调用lambda
-// 5. 顶层调用者收到ProductOperationResult结果后,根据结果进行callback
-void MySqlProductRepository::findById(
+// 提交按ID查找产品的任务,查询结果按用途通过对应信号发出
+void MySqlProductRepository::submitFindById(
     quint32 id,
-    QObject* owner,
-    OperateCallback callback)
+    QUuid opRequestId,
+    FindByIdPurpose purpose)
 {
+    // 按用途发出失败结果
+    auto emitError = [this, opRequestId, purpose](const AppError& error) {
+        switch (purpose) {
+        case FindByIdPurpose::Created:
+            emit productCreated(opRequestId, ProductOperationResult { false, std::nullopt, error });
+            break;
+        case FindByIdPurpose::Updated:
+            emit productUpdated(opRequestId, ProductOperationResult { false, std::nullopt, error });
+            break;
+        case FindByIdPurpose::ActiveSet:
+            emit productActiveSet(opRequestId, error);
+            break;
+        }
+    };
     // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback) {
+    if (id == 0) {
+        emitError(AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品ID无效") });
         return;
     }
     // 创建查询语句
@@ -27,81 +36,81 @@ void MySqlProductRepository::findById(
     statement.type = StatementType::Query;
     statement.sql = QStringLiteral(" SELECT id, code, name, category_id, unit_id, specification, safety_stock, is_active as active FROM products WHERE id = :id LIMIT 1 ");
     statement.parameters.insert("id", id); // 绑定ID
-    // 创建数据库任务并提交到执行器Executor
+    // 创建数据库任务
     DatabaseTask task;
-    task.requestId = QUuid::createUuid(); // 提交任务并获取任务id
-
+    task.requestId = QUuid::createUuid();
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
-    // 将callback存入到pending上下文
-    // 上下文添加处理结果回调(将任务执行完成后的结果进行映射处理为产品信息,并调用另一个回调函数进行返回这个结果),最顶层的调用者就收到了ProductOperationResult结果
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), id, this](const DatabaseResult& result) {
-                                                        // 校验结果
-                                                        if (ownerPtr.isNull() || !callback) {
-                                                            return;
-                                                        }
-                                                        if (id == 0) {
-                                                            callback(ProductOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, "产品ID无效" } });
-                                                            return;
-                                                        }
-                                                        if (!result.isSucceeded()) {
-                                                            log_.error(QStringLiteral("findById 数据库任务失败: %1 %2")
-                                                                           .arg(result.error.message, result.error.databaseText));
-                                                            callback(ProductOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                mapDatabaseErrorToAppError(result.error) });
-                                                            return;
-                                                        }
-                                                        // 获取查询结果
-                                                        if (result.statementResults.isEmpty()) {
-                                                            callback(ProductOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("数据库结果为空")) });
-                                                            return;
-                                                        }
-                                                        const auto& statementResult = result.statementResults.constFirst();
-                                                        // 如果没有找到结果
-                                                        if (statementResult.rows.isEmpty()) {
-                                                            callback(ProductOperationResult {
-                                                                true,
-                                                                std::nullopt,
-                                                                std::nullopt });
-                                                            return;
-                                                        }
-                                                        // 将结果映射到Product对象
-                                                        const auto& row = statementResult.rows.constFirst();
-
-                                                        auto product = mapProductRow(statementResult.columns, row);
-                                                        // 如果映射失败
-                                                        if (!product.has_value()) {
-                                                            callback(ProductOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("产品映射失败")) });
-                                                            return;
-                                                        }
-                                                        // 映射成功,调用回调函数返回产品相关信息
-                                                        callback(ProductOperationResult { true, product.value(), std::nullopt });
-                                                    });
+    // 构造信号发射器,查询完成后按用途发出对应结果
+    SignalEmitter emitter = [this, opRequestId, purpose](const DatabaseResult& result) {
+        const ProductOperationResult found = mapFindResult(result, QStringLiteral("findById"));
+        switch (purpose) {
+        case FindByIdPurpose::Created:
+            // 如果查询失败,直接发出创建失败
+            if (found.error.has_value()) {
+                emit productCreated(opRequestId, found);
+                return;
+            }
+            // 如果创建成功但未读取到产品
+            if (!found.product.has_value()) {
+                emit productCreated(opRequestId, ProductOperationResult {
+                    false,
+                    std::nullopt,
+                    AppError::repositoryFailure(QStringLiteral("数据库产品创建成功但读取失败")) });
+                return;
+            }
+            // 发出创建成功结果
+            emit productCreated(opRequestId, found);
+            return;
+        case FindByIdPurpose::Updated:
+            // 如果查询失败,直接发出更新失败
+            if (found.error.has_value()) {
+                emit productUpdated(opRequestId, found);
+                return;
+            }
+            // 如果更新成功但未读取到产品
+            if (!found.product.has_value()) {
+                emit productUpdated(opRequestId, ProductOperationResult {
+                    false,
+                    std::nullopt,
+                    AppError {
+                        AppErrorCategory::Validation,
+                        AppErrorCode::ProductNotFound,
+                        QStringLiteral("产品不存在") } });
+                return;
+            }
+            // 发出更新成功结果
+            emit productUpdated(opRequestId, found);
+            return;
+        case FindByIdPurpose::ActiveSet:
+            // 如果查询失败,直接发出状态设置失败
+            if (found.error.has_value()) {
+                emit productActiveSet(opRequestId, found.error);
+                return;
+            }
+            // 如果设置成功但未读取到产品
+            if (!found.product.has_value()) {
+                emit productActiveSet(opRequestId, AppError {
+                    AppErrorCategory::Validation,
+                    AppErrorCode::ProductNotFound,
+                    QStringLiteral("产品不存在") });
+                return;
+            }
+            // 发出设置成功结果
+            emit productActiveSet(opRequestId, std::nullopt);
+            return;
+        }
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 
 // 列出产品
 void MySqlProductRepository::listProducts(
     const ProductFilter& filter,
     const PageRequest& request,
-    QObject* owner,
-    PageCallback callback_)
+    QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback_) {
-        return;
-    }
     // 创建事务型语句(一句查总数,一句查分页数据)
     DatabaseTask task;
     task.type = DatabaseTaskType::Transaction;
@@ -142,97 +151,87 @@ void MySqlProductRepository::listProducts(
     statement2.parameters.insert("offset", (request.page - 1) * request.pageSize);
     task.statements.append(statement2);
 
-    // 包装lambda回调函数,处理查询结果
-
-    // 提交任务到执行器Executor
-    router_.submit(task, ownerPtr.data(), [ownerPtr, request, callback = std::move(callback_), this](const DatabaseResult& result) { // 回调函数处理数据库查询结果
-                // 校验参数
-                if (ownerPtr.isNull() || !callback) {
-                    return;
+    // 构造信号发射器,处理查询结果
+    SignalEmitter emitter = [this, request, opRequestId](const DatabaseResult& result) {
+        // 如果查询失败
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("listProducts 数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit productsListed(opRequestId, ProductPageResult {
+                false,
+                {}, mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        // 如果查询结果小于2,说明查询失败,返回结果
+        if (result.statementResults.size() != 2) {
+            emit productsListed(opRequestId, ProductPageResult {
+                false,
+                {}, AppError::repositoryFailure(QStringLiteral("查询产品相关信息失败")) });
+            return;
+        }
+        // 查询成功
+        const auto& countResult = result.statementResults[0]; // 获取总记录数
+        if (countResult.rows.isEmpty() || countResult.columns.size() != 1 || countResult.rows.constFirst().isEmpty()) { // 如果获取的总记录数的结果空
+            emit productsListed(opRequestId, ProductPageResult { false, {}, AppError::repositoryFailure(QStringLiteral("查询产品总数结果为空/异常")) });
+            return;
+        }
+        int total = countResult.rows.constFirst().value(0).toInt(); // 获取总记录数
+        const auto& pageResult = result.statementResults[1]; // 获取分页数据
+        QVector<ProductListItemDto> items; // 分页产品列表
+        for (int i = 0; i < pageResult.rows.size(); ++i) {
+            const auto& row = pageResult.rows[i];
+            ProductListItemDto dto; // 产品传输DTO
+            // 遍历列,对应列的值赋值
+            if (row.size() != pageResult.columns.size()) {
+                emit productsListed(opRequestId, ProductPageResult { false, {}, AppError::repositoryFailure(QStringLiteral("产品分页数据列数不匹配")) });
+                return;
+            }
+            for (int j = 0; j < pageResult.columns.size(); ++j) {
+                const QString& colName = pageResult.columns[j];
+                if (colName == "id") {
+                    dto.id = row[j].toUInt();
+                } else if (colName == "code") {
+                    dto.code = row[j].toString();
+                } else if (colName == "name") {
+                    dto.name = row[j].toString();
+                } else if (colName == "category_name") {
+                    dto.categoryName = row[j].toString();
+                } else if (colName == "unit_name") {
+                    dto.unitName = row[j].toString();
+                } else if (colName == "specification") {
+                    dto.specification = row[j].toString();
+                } else if (colName == "safety_stock") {
+                    dto.safetyStock = row[j].toInt();
+                } else if (colName == "active") {
+                    dto.active = row[j].toBool();
+                } else if (colName == "category_id") {
+                    dto.categoryId = row[j].toUInt();
+                } else if (colName == "unit_id") {
+                    dto.unitId = row[j].toUInt();
                 }
-                // 如果查询失败
-                if (!result.isSucceeded()) {
-                    log_.error(QStringLiteral("listProducts 数据库任务失败: %1 %2")
-                                   .arg(result.error.message, result.error.databaseText));
-                    callback(ProductPageResult {
-                        false,
-                        {}, mapDatabaseErrorToAppError(result.error) });
-                    return;
-                }
-                // 如果查询结果小于2,说明查询失败,返回结果
-                if (result.statementResults.size() != 2) {
-                    callback(ProductPageResult {
-                        false,
-                        {}, AppError::repositoryFailure(QStringLiteral("查询产品相关信息失败")) });
-                    return;
-                }
-                // 查询成功
-                const auto& countResult = result.statementResults[0]; // 获取总记录数
-                if (countResult.rows.isEmpty() || countResult.columns.size() != 1 || countResult.rows.constFirst().isEmpty()) { // 如果获取的总记录数的结果空
-                    callback(ProductPageResult { false, {}, AppError::repositoryFailure(QStringLiteral("查询产品总数结果为空/异常")) });
-                    return;
-                }
-                int total = countResult.rows.constFirst().value(0).toInt(); // 获取总记录数
-                const auto& pageResult = result.statementResults[1]; // 获取分页数据
-                QVector<ProductListItemDto> items; // 分页产品列表
-                for (int i = 0; i < pageResult.rows.size(); ++i) {
-                    const auto& row = pageResult.rows[i];
-                    ProductListItemDto dto; // 产品传输DTO
-                    // 遍历列,对应列的值赋值
-                    if (row.size() != pageResult.columns.size()) {
-                        callback(ProductPageResult { false, {}, AppError::repositoryFailure(QStringLiteral("产品分页数据列数不匹配")) });
-                        return;
-                    }
-                    for (int j = 0; j < pageResult.columns.size(); ++j) {
-                        const QString& colName = pageResult.columns[j];
-                        if (colName == "id") {
-                            dto.id = row[j].toUInt();
-                        } else if (colName == "code") {
-                            dto.code = row[j].toString();
-                        } else if (colName == "name") {
-                            dto.name = row[j].toString();
-                        } else if (colName == "category_name") {
-                            dto.categoryName = row[j].toString();
-                        } else if (colName == "unit_name") {
-                            dto.unitName = row[j].toString();
-                        } else if (colName == "specification") {
-                            dto.specification = row[j].toString();
-                        } else if (colName == "safety_stock") {
-                            dto.safetyStock = row[j].toInt();
-                        } else if (colName == "active") {
-                            dto.active = row[j].toBool();
-                        } else if (colName == "category_id") {
-                            dto.categoryId = row[j].toUInt();
-                        } else if (colName == "unit_id") {
-                            dto.unitId = row[j].toUInt();
-                        }
-                    }
-                    if (dto.id == 0 || dto.code.trimmed().isEmpty() || dto.name.trimmed().isEmpty() || dto.categoryName.trimmed().isEmpty() || dto.unitName.trimmed().isEmpty() || dto.safetyStock < 0 || dto.categoryId == 0 || dto.unitId == 0) {
-                        callback(ProductPageResult { false, {}, AppError::repositoryFailure(QStringLiteral("产品分页数据映射异常")) });
-                        return;
-                    }
-                    items.append(dto);
-                }
-                // 封装最后的分页数据并回调
-                PageResult<ProductListItemDto> page;
-                page.items = std::move(items);
-                page.total = total;
-                page.page = request.page;
-                page.pageSize = request.pageSize;
-                callback(ProductPageResult { true, page, std::nullopt });
-
-            });
+            }
+            if (dto.id == 0 || dto.code.trimmed().isEmpty() || dto.name.trimmed().isEmpty() || dto.categoryName.trimmed().isEmpty() || dto.unitName.trimmed().isEmpty() || dto.safetyStock < 0 || dto.categoryId == 0 || dto.unitId == 0) {
+                emit productsListed(opRequestId, ProductPageResult { false, {}, AppError::repositoryFailure(QStringLiteral("产品分页数据映射异常")) });
+                return;
+            }
+            items.append(dto);
+        }
+        // 封装最后的分页数据并发出结果
+        PageResult<ProductListItemDto> page;
+        page.items = std::move(items);
+        page.total = total;
+        page.page = request.page;
+        page.pageSize = request.pageSize;
+        emit productsListed(opRequestId, ProductPageResult { true, page, std::nullopt });
+    };
+    // 提交任务与信号发射器到执行器Executor
+    router_.submit(task, this, std::move(emitter));
 }
 // 列出产品选项(默认仅激活)
 void MySqlProductRepository::listProductOptions(
-    QObject* owner,
-    OptionsCallback callback,
+    QUuid opRequestId,
     bool activeOnly)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     // 构建任务
     DatabaseStatement statement;
     statement.type = StatementType::Query;
@@ -240,68 +239,59 @@ void MySqlProductRepository::listProductOptions(
     if (activeOnly) {
         statement.sql += QStringLiteral("WHERE is_active = :activeOnly ");
         statement.parameters.insert("activeOnly", activeOnly);
-        }
+    }
     statement.sql += QStringLiteral("ORDER BY name,code ASC");
     DatabaseTask task;
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
     task.requestId = QUuid::createUuid();
 
-    //添加到pendign_
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
-                                                        if (ownerPtr.isNull() || !callback)
-                                                            return;
-                                                        if (!result.isSucceeded()) {
-                                                            log_.error(QStringLiteral("listProductOptions 数据库任务失败: %1 %2")
-                                                                           .arg(result.error.message, result.error.databaseText));
-                                                            callback(ProductOptionsResult {
-                                                                false,
-                                                                {},
-                                                                mapDatabaseErrorToAppError(result.error) });
-                                                            return;
-                                                        }
-                                                        if (result.statementResults.isEmpty()) {
-                                                            callback(ProductOptionsResult {
-                                                                false,
-                                                                {},
-                                 AppError::repositoryFailure(QStringLiteral("产品选项结果为空"))  });
-                                                                     return;
-                                                        }
-                                                        const auto statementResult = result.statementResults.constFirst();
-                                                        // 如果没有找到结果
-                                                        if (statementResult.rows.isEmpty()) {
-                                                            callback(ProductOptionsResult {true,{},std::nullopt  });
-             return;                                               
-   }
-   //  获取最后结果
-   QVector<ProductOptionDto> productOptions;
-   for (const auto& row : statementResult.rows) {
-        ProductOptionDto dto;
-        dto.id = row[0].toUInt();
-        dto.code = row[1].toString();
-        dto.name = row[2].toString();
-        productOptions.append(dto);
-   }
-   callback(ProductOptionsResult {true,productOptions,std::nullopt  });
-   
-    }
-    );
-
+    // 构造信号发射器,处理查询结果
+    SignalEmitter emitter = [this, opRequestId](const DatabaseResult& result) {
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("listProductOptions 数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit productOptionsLoaded(opRequestId, ProductOptionsResult {
+                false,
+                {},
+                mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        if (result.statementResults.isEmpty()) {
+            emit productOptionsLoaded(opRequestId, ProductOptionsResult {
+                false,
+                {},
+                AppError::repositoryFailure(QStringLiteral("产品选项结果为空")) });
+            return;
+        }
+        const auto statementResult = result.statementResults.constFirst();
+        // 如果没有找到结果
+        if (statementResult.rows.isEmpty()) {
+            emit productOptionsLoaded(opRequestId, ProductOptionsResult { true, {}, std::nullopt });
+            return;
+        }
+        // 获取最后结果
+        QVector<ProductOptionDto> productOptions;
+        for (const auto& row : statementResult.rows) {
+            ProductOptionDto dto;
+            dto.id = row[0].toUInt();
+            dto.code = row[1].toString();
+            dto.name = row[2].toString();
+            productOptions.append(dto);
+        }
+        emit productOptionsLoaded(opRequestId, ProductOptionsResult { true, productOptions, std::nullopt });
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 // 通过编码查找产品
 void MySqlProductRepository::findByCode(
     const QString& code,
-    QObject* owner,
-    OperateCallback callback)
+    QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback) {
-        return;
-    }
     auto normalCode = code.trimmed();
     if (normalCode.isEmpty()) {
-        callback(ProductOperationResult {
+        emit productFound(opRequestId, ProductOperationResult {
             false,
             std::nullopt,
             AppError {
@@ -320,75 +310,27 @@ void MySqlProductRepository::findByCode(
     task.requestId = QUuid::createUuid();
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
-    // 提交任务并获取任务id
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
-                // 校验结果
-                if (ownerPtr.isNull() || !callback) {
-                    return;
-                }
-
-                if (!result.isSucceeded()) {
-                    log_.error(QStringLiteral("findByCode 数据库任务失败: %1 %2")
-                                   .arg(result.error.message, result.error.databaseText));
-                    callback(ProductOperationResult {
-                        false,
-                        std::nullopt,
-                        mapDatabaseErrorToAppError(result.error) });
-                    return;
-                }
-                if (result.statementResults.isEmpty()) {
-                    callback(ProductOperationResult {
-                        false,
-                        std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("数据库结果为空")) });
-                    return;
-                }
-                // 获取查询结果
-                const auto& statementResult = result.statementResults.constFirst();
-                // 如果没有找到结果
-                if (statementResult.rows.isEmpty()) {
-                    callback(ProductOperationResult {
-                        true,
-                        std::nullopt,
-                        std::nullopt });
-                    return;
-                }
-                // 将结果映射到Product对象
-                const auto& row = statementResult.rows.constFirst();
-                auto product = mapProductRow(statementResult.columns, row);
-                // 如果映射失败
-                if (!product.has_value()) {
-                    callback(ProductOperationResult {
-                        false,
-                        std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("产品映射失败")) });
-                    return;
-                }
-                // 映射成功,调用回调函数返回产品相关信息
-                callback(ProductOperationResult { true, product.value(), std::nullopt });
-            });
+    // 构造信号发射器,处理查询结果
+    SignalEmitter emitter = [this, opRequestId](const DatabaseResult& result) {
+        emit productFound(opRequestId, mapFindResult(result, QStringLiteral("findByCode")));
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 //  创建产品
 void MySqlProductRepository::createProduct(
     const Product& product,
     const AuditContext& auditContext,
-    QObject* owner,
-    OperateCallback callback_)
+    QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback_) {
-        return;
-    }
     if (!product.isValid()) {
-
-        callback_(
-            ProductOperationResult { false,
-                std::nullopt,
-                AppError {
-                    AppErrorCategory::Validation,
-                    AppErrorCode::InvalidProduct,
-                    QStringLiteral("产品信息无效") } });
+        emit productCreated(opRequestId, ProductOperationResult {
+            false,
+            std::nullopt,
+            AppError {
+                AppErrorCategory::Validation,
+                AppErrorCode::InvalidProduct,
+                QStringLiteral("产品信息无效") } });
         return;
     }
     // 构建产品编码生成语句
@@ -438,110 +380,76 @@ void MySqlProductRepository::createProduct(
     task.statements.append(statement);
     task.statements.append(statementSaveId);
     task.statements.append(statementAudit);
-    // 添加异步任务到队列
-    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback_), product](const DatabaseResult& result) {
-                // 校验参数
-                if (ownerPtr.isNull() || !callback) {
-                    return;
-                }
+    // 构造信号发射器,处理任务结果
+    SignalEmitter emitter = [this, opRequestId](const DatabaseResult& result) {
+        // 如果语句失败
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("createProduct 数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit productCreated(opRequestId, ProductOperationResult {
+                false,
+                std::nullopt,
+                mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        // 校验语句数量
+        if (result.statementResults.size() != 4) {
+            emit productCreated(opRequestId, ProductOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("创建产品事务结果数量异常")) });
+            return;
+        }
 
-                // 如果语句失败
-                if (!result.isSucceeded()) {
-                    log_.error(QStringLiteral("createProduct 数据库任务失败: %1 %2")
-                                   .arg(result.error.message, result.error.databaseText));
-                    callback(ProductOperationResult {
-                        false,
-                        std::nullopt,
-                        mapDatabaseErrorToAppError(result.error) });
-                    return;
-                }
-                // 校验语句数量
-                if (result.statementResults.size() != 4) {
-                    callback(ProductOperationResult {
-                        false,
-                        std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("创建产品事务结果数量异常")) });
-                    return;
-                }
+        // 校验产品插入
+        const auto& insertResult = result.statementResults[1];
+        if (insertResult.affectedRows != 1) {
+            emit productCreated(opRequestId, ProductOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("数据库产品创建影响行数异常")) });
+            return;
+        }
+        const auto lastInsertId = insertResult.lastInsertId.toUInt();
+        if (lastInsertId == 0) {
+            emit productCreated(opRequestId, ProductOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("数据库产品创建失败")) });
+            return;
+        }
 
-                // 校验产品插入
-                const auto& insertResult = result.statementResults[1];
-                if (insertResult.affectedRows != 1) {
-                    callback(ProductOperationResult {
-                        false,
-                        std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("数据库产品创建影响行数异常")) });
-                    return;
-                }
-                const auto lastInsertId = insertResult.lastInsertId.toUInt();
-                if (lastInsertId == 0) {
-                    callback(ProductOperationResult {
-                        false,
-                        std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("数据库产品创建失败")) });
-                    return;
-                }
+        // 校验审计日志写入
+        const auto& auditResult = result.statementResults[3];
+        if (auditResult.affectedRows != 1) {
+            emit productCreated(opRequestId, ProductOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("创建产品审计日志写入异常")) });
+            return;
+        }
 
-                // 校验审计日志写入
-                const auto& auditResult = result.statementResults[3];
-                if (auditResult.affectedRows != 1) {
-                    callback(ProductOperationResult {
-                        false,
-                        std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("创建产品审计日志写入异常")) });
-                    return;
-                }
-
-                // 通过查找ID,获取产品信息并回调至创建成功回调函数
-                findById(
-                    lastInsertId,
-                    ownerPtr.data(),
-                    [ownerPtr, callback](const ProductOperationResult& findResult) {
-                        if (ownerPtr.isNull() || !callback) {
-                            return;
-                        }
-
-                        if (findResult.error.has_value()) {
-                            callback(findResult);
-                            return;
-                        }
-
-                        if (!findResult.product.has_value()) {
-                            callback(ProductOperationResult {
-                                false,
-                                std::nullopt,
-                                AppError::repositoryFailure(QStringLiteral("数据库产品创建成功但读取失败")) });
-                            return;
-                        }
-                        // 查找成功最后回调创建结果
-                        callback(ProductOperationResult {
-                            true,
-                            findResult.product.value(),
-                            std::nullopt });
-                    });
-            });
+        // 通过查找ID,读取创建后的产品信息
+        submitFindById(lastInsertId, opRequestId, FindByIdPurpose::Created);
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 
 // 更新产品
 void MySqlProductRepository::updateProduct(
     const Product& product,
     const AuditContext& auditContext,
-    QObject* owner,
-    OperateCallback callback_)
+    QUuid opRequestId)
 {
-    // 检查参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback_) {
-        return;
-    }
     if (!product.isValid() || product.id == 0) {
-        callback_(
-            ProductOperationResult { false,
-                std::nullopt,
-                AppError {
-                    AppErrorCategory::Validation,
-                    AppErrorCode::InvalidProduct,
-                    QStringLiteral("产品信息无效") } });
+        emit productUpdated(opRequestId, ProductOperationResult {
+            false,
+            std::nullopt,
+            AppError {
+                AppErrorCategory::Validation,
+                AppErrorCode::InvalidProduct,
+                QStringLiteral("产品信息无效") } });
         return;
     }
     // 创建更新语句
@@ -579,78 +487,51 @@ void MySqlProductRepository::updateProduct(
     task.type = DatabaseTaskType::Transaction;
     task.statements.append(statement);
     task.statements.append(statementAudit);
-    // 提交任务与回调到Router
-    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback_), product](const DatabaseResult& result) {
-                                                        // 校验参数
-                                                        if (ownerPtr.isNull() || !callback) {
-                                                            return;
-                                                        }
+    // 构造信号发射器,处理任务结果
+    SignalEmitter emitter = [this, opRequestId, product](const DatabaseResult& result) {
+        // 校验参数
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("updateProduct 数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit productUpdated(opRequestId, ProductOperationResult {
+                false,
+                std::nullopt,
+                mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        if (result.statementResults.size() != 2) {
+            emit productUpdated(opRequestId, ProductOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("更新产品事务结果数量异常")) });
+            return;
+        }
 
-                                                        if (!result.isSucceeded()) {
-                                                            log_.error(QStringLiteral("updateProduct 数据库任务失败: %1 %2")
-                                                                           .arg(result.error.message, result.error.databaseText));
-                                                            callback(ProductOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                mapDatabaseErrorToAppError(result.error) });
-                                                            return;
-                                                        }
-                                                        if (result.statementResults.size() != 2) {
-                                                            callback(ProductOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("更新产品事务结果数量异常")) });
-                                                            return;
-                                                        }
+        // 校验产品更新
+        const auto& updateResult = result.statementResults[0];
+        if (updateResult.affectedRows > 1) {
+            emit productUpdated(opRequestId, ProductOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("数据库产品更新影响行数异常")) });
+            return;
+        }
 
-                                                        // 校验产品更新
-                                                        const auto& updateResult = result.statementResults[0];
-                                                        if (updateResult.affectedRows > 1) {
-                                                            callback(
-                                                                ProductOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError::repositoryFailure(QStringLiteral("数据库产品更新影响行数异常")) });
-                                                            return;
-                                                        }
+        // 校验审计日志写入
+        const auto& auditResult = result.statementResults[1];
+        if (auditResult.affectedRows != 1) {
+            emit productUpdated(opRequestId, ProductOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("更新产品审计日志写入异常")) });
+            return;
+        }
 
-                                                        // 校验审计日志写入
-                                                        const auto& auditResult = result.statementResults[1];
-                                                        if (auditResult.affectedRows != 1) {
-                                                            callback(ProductOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("更新产品审计日志写入异常")) });
-                                                            return;
-                                                        }
-
-                                                        findById(product.id, ownerPtr.data(), [callback = std::move(callback), ownerPtr](const ProductOperationResult& findResult) {
-                                                            if (ownerPtr.isNull() || !callback) {
-                                                                return;
-                                                            }
-                                                            if (findResult.error.has_value()) {
-                                                                callback(findResult);
-                                                                return;
-                                                            }
-                                                            if (!findResult.product.has_value()) {
-                                                                callback(ProductOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError {
-                                                                        AppErrorCategory::Validation,
-                                                                        AppErrorCode::ProductNotFound,
-                                                                        QStringLiteral("产品不存在") } });
-                                                                return;
-                                                            }
-                                                            // 查找成功最后回调更新结果
-                                                            callback(ProductOperationResult {
-                                                                true,
-                                                                findResult.product.value(),
-                                                                std::nullopt });
-                                                        });
-                                                    }
-
-                                    );
+        // 通过查找ID,读取更新后的产品信息
+        submitFindById(product.id, opRequestId, FindByIdPurpose::Updated);
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 
 // 设置产品状态
@@ -658,15 +539,10 @@ void MySqlProductRepository::setProductActive(
     quint32 id,
     bool active,
     const AuditContext& auditContext,
-    QObject* owner,
-    ActiveCallback callback)
+    QUuid opRequestId)
 {
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback) {
-        return;
-    }
     if (id == 0) {
-        callback(AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品id无效") });
+        emit productActiveSet(opRequestId, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品id无效") });
         return;
     }
     // 创建更新语句
@@ -697,62 +573,39 @@ void MySqlProductRepository::setProductActive(
     task.type = DatabaseTaskType::Transaction;
     task.statements.append(statement);
     task.statements.append(statementAudit);
-    // 提交任务到Router
-    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback), id](const DatabaseResult& result) {
-                if (ownerPtr.isNull() || !callback) {
-                    return;
-                }
+    // 构造信号发射器,处理任务结果
+    SignalEmitter emitter = [this, opRequestId, id](const DatabaseResult& result) {
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("setProductActive 数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit productActiveSet(opRequestId, mapDatabaseErrorToAppError(result.error));
+            return;
+        }
 
-                if (!result.isSucceeded()) {
-                    log_.error(QStringLiteral("setProductActive 数据库任务失败: %1 %2")
-                                   .arg(result.error.message, result.error.databaseText));
-                    callback(mapDatabaseErrorToAppError(result.error));
-                    return;
-                }
+        if (result.statementResults.size() != 2) {
+            emit productActiveSet(opRequestId, AppError::repositoryFailure(QStringLiteral("设置产品状态事务结果数量异常")));
+            return;
+        }
 
-                if (result.statementResults.size() != 2) {
-                    callback(AppError::repositoryFailure(QStringLiteral("设置产品状态事务结果数量异常")));
-                    return;
-                }
+        // 校验产品状态更新
+        const auto& updateResult = result.statementResults[0];
+        if (updateResult.affectedRows > 1) {
+            emit productActiveSet(opRequestId, AppError::repositoryFailure(QStringLiteral("数据库产品状态更新影响行数异常")));
+            return;
+        }
 
-                // 校验产品状态更新
-                const auto& updateResult = result.statementResults[0];
-                if (updateResult.affectedRows > 1) {
-                    callback(AppError::repositoryFailure(QStringLiteral("数据库产品状态更新影响行数异常")));
-                    return;
-                }
+        // 校验审计日志写入
+        const auto& auditResult = result.statementResults[1];
+        if (auditResult.affectedRows != 1) {
+            emit productActiveSet(opRequestId, AppError::repositoryFailure(QStringLiteral("设置产品状态审计日志写入异常")));
+            return;
+        }
 
-                // 校验审计日志写入
-                const auto& auditResult = result.statementResults[1];
-                if (auditResult.affectedRows != 1) {
-                    callback(AppError::repositoryFailure(QStringLiteral("设置产品状态审计日志写入异常")));
-                    return;
-                }
-
-                findById(
-                    id,
-                    ownerPtr.data(),
-                    [ownerPtr, callback](const ProductOperationResult& findResult) {
-                        if (ownerPtr.isNull() || !callback) {
-                            return;
-                        }
-
-                        if (findResult.error.has_value()) {
-                            callback(findResult.error.value());
-                            return;
-                        }
-
-                        if (!findResult.product.has_value()) {
-                            callback(AppError {
-                                AppErrorCategory::Validation,
-                                AppErrorCode::ProductNotFound,
-                                QStringLiteral("产品不存在") });
-                            return;
-                        }
-
-                        callback(std::nullopt);
-                    });
-            });
+        // 通过查找ID,确认产品存在并发出设置成功结果
+        submitFindById(id, opRequestId, FindByIdPurpose::ActiveSet);
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 // 映射数据库错误到应用错误
 AppError MySqlProductRepository::mapDatabaseErrorToAppError(const DatabaseError& error)
@@ -785,6 +638,36 @@ AppError MySqlProductRepository::mapDatabaseErrorToAppError(const DatabaseError&
             QStringLiteral("数据库错误")
         };
     }
+}
+// 将查找产品的数据库结果映射为操作结果
+ProductOperationResult MySqlProductRepository::mapFindResult(
+    const DatabaseResult& result,
+    const QString& operation) const
+{
+    // 如果查询失败
+    if (!result.isSucceeded()) {
+        log_.error(QStringLiteral("%1 数据库任务失败: %2 %3")
+                       .arg(operation, result.error.message, result.error.databaseText));
+        return ProductOperationResult { false, std::nullopt, mapDatabaseErrorToAppError(result.error) };
+    }
+    // 获取查询结果
+    if (result.statementResults.isEmpty()) {
+        return ProductOperationResult { false, std::nullopt, AppError::repositoryFailure(QStringLiteral("数据库结果为空")) };
+    }
+    const auto& statementResult = result.statementResults.constFirst();
+    // 如果没有找到结果
+    if (statementResult.rows.isEmpty()) {
+        return ProductOperationResult { true, std::nullopt, std::nullopt };
+    }
+    // 将结果映射到Product对象
+    const auto& row = statementResult.rows.constFirst();
+    auto product = mapProductRow(statementResult.columns, row);
+    // 如果映射失败
+    if (!product.has_value()) {
+        return ProductOperationResult { false, std::nullopt, AppError::repositoryFailure(QStringLiteral("产品映射失败")) };
+    }
+    // 映射成功
+    return ProductOperationResult { true, product.value(), std::nullopt };
 }
 // 映射产品行到产品
 std::optional<Product> MySqlProductRepository::mapProductRow(

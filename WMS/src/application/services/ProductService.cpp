@@ -1,12 +1,19 @@
 #include "ProductService.h"
 #include "IProductRepository.h"
-#include <utility>
 
 ProductService::ProductService(IProductRepository* repository, SessionManager& sessionManager, QObject* parent)
-    : repository_(repository)
+    : QObject(parent)
+    , repository_(repository)
     , sessionManager_(sessionManager)
-    , QObject(parent)
 {
+    // 仓库信号转发为Service信号
+    connect(repository_.get(), &IProductRepository::productsListed, this, &ProductService::productsListed);
+    connect(repository_.get(), &IProductRepository::productOptionsLoaded, this, &ProductService::productOptionsLoaded);
+    connect(repository_.get(), &IProductRepository::productCreated, this, &ProductService::productCreated);
+    connect(repository_.get(), &IProductRepository::productUpdated, this, &ProductService::productUpdated);
+    connect(repository_.get(), &IProductRepository::productActiveSet, this, &ProductService::productActiveSet);
+    // 编码查重结果用于继续创建/更新流程
+    connect(repository_.get(), &IProductRepository::productFound, this, &ProductService::onProductFound);
 }
 // 是否认证
 bool ProductService::isAuthenticated() const
@@ -137,264 +144,148 @@ std::optional<AppError> ProductService::validateFilter(const ProductFilter& filt
 void ProductService::listProducts(
     const ProductFilter& filter,
     const PageRequest& pageRequest,
-    QObject* owner,
-    PageCallback callback)
+    QUuid opRequestId)
 {
-    // 校验所属对象
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull())
-        return;
     // 校验是否有ViewProducts权限
     if (auto error = authorize(Permission::ViewProducts); error.has_value()) {
-        if (callback != nullptr) {
-            callback(ProductPageResult { false, PageResult<ProductListItemDto> {}, error });
-        }
+        emit productsListed(opRequestId, ProductPageResult { false, PageResult<ProductListItemDto> {}, error });
         return;
     }
     // 校验请求和过滤器
     if (auto error1 = validateRequest(pageRequest); error1.has_value()) {
-        if (callback != nullptr) {
-            callback(ProductPageResult { false, PageResult<ProductListItemDto> {}, error1 });
-        }
+        emit productsListed(opRequestId, ProductPageResult { false, PageResult<ProductListItemDto> {}, error1 });
         return;
     }
     if (auto error2 = validateFilter(filter); error2.has_value()) {
-        if (callback != nullptr) {
-            callback(ProductPageResult { false, PageResult<ProductListItemDto> {}, error2 });
-        }
+        emit productsListed(opRequestId, ProductPageResult { false, PageResult<ProductListItemDto> {}, error2 });
         return;
     }
-    // 通过IProductRepository接口列出产品并回调
-    repository_->listProducts(filter, pageRequest, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const ProductPageResult& repoResult) mutable {
-        if (ownerPtr.isNull() || !callback)
-            return;
-        // 如果查询失败
-        if (repoResult.error.has_value()) {
-            log_.error(QStringLiteral("listProducts 失败: %1")
-                           .arg(repoResult.error.value().errorMessage));
-            callback(ProductPageResult { false, PageResult<ProductListItemDto> {}, repoResult.error.value() });
-            return;
-        }
-
-        // 找到产品
-        callback(repoResult);
-    });
+    // 通过IProductRepository接口列出产品,结果由仓库信号转发
+    repository_->listProducts(filter, pageRequest, opRequestId);
 }
 // 获取产品选项
 void ProductService::listProductOptions(
-    QObject* owner,
-    OptionsCallback callback,
+    QUuid opRequestId,
     bool activeOnly)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     // 校验是否有权限
     if (auto error = authorize(Permission::ViewProducts); error.has_value()) {
-        callback(ProductOptionsResult { false,{}, error });
+        emit productOptionsLoaded(opRequestId, ProductOptionsResult { false, {}, error });
         return;
     }
-    repository_->listProductOptions(ownerPtr.data(), [ownerPtr, this, callback = std::move(callback)](const ProductOptionsResult& repoResult) {
-        if (ownerPtr.isNull() || !callback)
-            return;
-        if (!repoResult.success) {
-            const AppError error = repoResult.error.has_value()
-                ? repoResult.error.value()
-                : AppError::repositoryFailure(QStringLiteral("查询产品选项失败"));
-            log_.error(QStringLiteral("listProductOptions 失败: %1").arg(error.errorMessage));
-            callback(ProductOptionsResult { false, {}, error });
-            return;
-        }
-        if (repoResult.error.has_value()) {
-            log_.error(QStringLiteral("listProductOptions 失败: %1")
-                           .arg(repoResult.error.value().errorMessage));
-            callback(ProductOptionsResult { false, {},repoResult.error.value() });
-            return;
-        }
-        callback(ProductOptionsResult {
-            true,
-            repoResult.productOptions,
-            std::nullopt
-        });
-    }, activeOnly);
+    // 通过仓库查询产品选项,结果由仓库信号转发
+    repository_->listProductOptions(opRequestId, activeOnly);
 }
 // 创建产品
 void ProductService::createProduct(
     const Product& product,
-    QObject* owner,
-    OperateCallback callback)
+    QUuid opRequestId)
 {
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     // 校验产品
     if (auto error = authorize(Permission::CreateProducts); error.has_value()) {
-        callback(ProductOperationResult { false, std::nullopt, error });
+        emit productCreated(opRequestId, ProductOperationResult { false, std::nullopt, error });
         return;
     }
     if (auto error = validateCreateProduct(product); error.has_value()) {
-        callback(ProductOperationResult { false, std::nullopt, error });
+        emit productCreated(opRequestId, ProductOperationResult { false, std::nullopt, error });
         return;
     }
+    // 编码为空时由数据库生成编码,直接创建
     if (product.code.trimmed().isEmpty()) {
-        const auto auditCtx = buildAuditContext();
-        repository_->createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const ProductOperationResult& repoResult) {
-            if (ownerPtr.isNull() || !callback)
-                return;
-            if (repoResult.error.has_value()) {
-                log_.error(QStringLiteral("createProduct 失败: %1")
-                               .arg(repoResult.error.value().errorMessage));
-                callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
-                return;
-            }
-            if (!repoResult.product.has_value()) {
-                log_.error(QStringLiteral("createProduct 失败: 产品创建后未返回有效数据"));
-                callback(ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品创建后未返回有效数据") } });
-                return;
-            }
-            callback(ProductOperationResult { true, repoResult.product.value(), std::nullopt });
-        });
+        repository_->createProduct(product, buildAuditContext(), opRequestId);
         return;
     }
-    // 寻找产品编码是否已存在
-    repository_->findByCode(product.code, ownerPtr.data(), [ownerPtr, product, callback, this](const ProductOperationResult& repoResult) mutable {
-        if (ownerPtr.isNull() || !callback) {
-            return;
-        }
-        // 如果查询失败
-        if (repoResult.error.has_value()) {
-            log_.error(QStringLiteral("createProduct 查询产品编码失败: %1")
-                           .arg(repoResult.error.value().errorMessage));
-            callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
-            return;
-        }
-        // 如果已存在,创建失败
-        if (repoResult.product.has_value()) {
-            log_.warning(QStringLiteral("createProduct 失败: 产品编码已存在 code=%1")
-                             .arg(product.code));
-            callback(ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品已存在") } });
-            return;
-        }
-        // 不存在,就创建新产品并回调结果
-        const auto auditCtx = buildAuditContext();
-        repository_->createProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const ProductOperationResult& repoResult) {
-            if (ownerPtr.isNull() || !callback)
-                return;
-            // 如果创建失败
-            if (repoResult.error.has_value()) {
-                log_.error(QStringLiteral("createProduct 失败: %1")
-                               .arg(repoResult.error.value().errorMessage));
-                callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
-                return;
-            }
-            // 如果创建成功,但未返回有效数据
-            if (!repoResult.product.has_value()) {
-                log_.error(QStringLiteral("createProduct 失败: 产品创建后未返回有效数据"));
-                callback(
-                    ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品创建后未返回有效数据") } });
-                return;
-            }
-            // 回调创建成功
-            callback(ProductOperationResult { true, repoResult.product.value(), std::nullopt });
-        });
-    });
+    // 编码非空时先查重,查重结果在onProductFound中继续处理
+    pendingCreateFinds_.insert(opRequestId, product);
+    repository_->findByCode(product.code, opRequestId);
 }
 // 更新产品
 void ProductService::updateProduct(
     const Product& product,
-    QObject* owner,
-    OperateCallback callback)
+    QUuid opRequestId)
 {
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull())
-        return;
     // 校验产品
     if (auto error = authorize(Permission::EditProducts); error.has_value()) {
-        if (callback != nullptr)
-            callback(ProductOperationResult { false, std::nullopt, error });
+        emit productUpdated(opRequestId, ProductOperationResult { false, std::nullopt, error });
         return;
     }
     if (auto error = validateUpdateProduct(product); error.has_value()) {
-        if (callback != nullptr)
-            callback(ProductOperationResult { false, std::nullopt, error });
+        emit productUpdated(opRequestId, ProductOperationResult { false, std::nullopt, error });
         return;
     }
-    // 查找编号是否存在对应产品
-    repository_->findByCode(product.code, ownerPtr.data(), [ownerPtr, product, callback, this](const ProductOperationResult& repoResult) mutable {
-        if (ownerPtr.isNull() || !callback) {
-            return;
-        }
-        // 如果查询失败
-        if (repoResult.error.has_value()) {
-            log_.error(QStringLiteral("updateProduct 查询产品编码失败: %1")
-                           .arg(repoResult.error.value().errorMessage));
-            callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
-            return;
-        }
-        // 如果已存在且编码不同(不是自己)
-        if (repoResult.product.has_value() && repoResult.product.value().id != product.id) {
-            log_.warning(QStringLiteral("updateProduct 失败: 产品编码已存在 code=%1")
-                             .arg(product.code));
-            callback(ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品编码已存在") } });
-            return;
-        }
-        // 对应编码的产品不存在,就更新产品
-        const auto auditCtx = buildAuditContext();
-        repository_->updateProduct(product, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const ProductOperationResult& repoResult) {
-            if (ownerPtr.isNull() || !callback)
-                return;
-            // 如果更新失败
-            if (repoResult.error.has_value()) {
-                log_.error(QStringLiteral("updateProduct 失败: %1")
-                               .arg(repoResult.error.value().errorMessage));
-                callback(ProductOperationResult { false, std::nullopt, repoResult.error.value() });
-                return;
-            }
-            // 如果更新成功,但未返回有效数据
-            if (!repoResult.product.has_value()) {
-                log_.error(QStringLiteral("updateProduct 失败: 产品更新后未返回有效数据"));
-                callback(ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品更新后未返回有效数据") } });
-                return;
-            }
-            // 回调更新成功
-            callback(ProductOperationResult { true, repoResult.product.value(), std::nullopt });
-        });
-    });
+    // 查找编号是否存在对应产品,查重结果在onProductFound中继续处理
+    pendingUpdateFinds_.insert(opRequestId, product);
+    repository_->findByCode(product.code, opRequestId);
 }
 
 // 设置产品状态
 void ProductService::setProductActive(
     quint32 productId,
     bool active,
-    QObject* owner,
-    ActiveCallback callback)
+    QUuid opRequestId)
 {
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull())
-        return;
     // 校验产品权限
     if (auto error = authorize(Permission::DisableProducts); error.has_value()) {
-        if (callback != nullptr)
-            callback(error);
+        emit productActiveSet(opRequestId, error);
         return;
     }
     if (productId == 0) {
-        if (callback != nullptr)
-            callback(AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品ID无效") });
+        emit productActiveSet(opRequestId, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品ID无效") });
         return;
     }
-    // 设置产品状态并回调结果
-    const auto auditCtx = buildAuditContext();
-    repository_->setProductActive(productId, active, auditCtx, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const std::optional<AppError>& error) {
-        if (ownerPtr.isNull() || !callback)
+    // 设置产品状态,结果由仓库信号转发
+    repository_->setProductActive(productId, active, buildAuditContext(), opRequestId);
+}
+// 编码查重结果,继续创建/更新流程
+void ProductService::onProductFound(
+    QUuid opRequestId,
+    const ProductOperationResult& result)
+{
+    // 创建流程:编码查重后继续创建
+    if (auto it = pendingCreateFinds_.find(opRequestId); it != pendingCreateFinds_.end()) {
+        const Product product = it.value();
+        pendingCreateFinds_.erase(it);
+        // 如果查询失败
+        if (result.error.has_value()) {
+            log_.error(QStringLiteral("createProduct 查询产品编码失败: %1")
+                           .arg(result.error.value().errorMessage));
+            emit productCreated(opRequestId, ProductOperationResult { false, std::nullopt, result.error.value() });
             return;
-        if (error.has_value()) {
-            log_.error(QStringLiteral("setProductActive 失败: %1")
-                           .arg(error.value().errorMessage));
         }
-        callback(error);
-    });
+        // 如果已存在,创建失败
+        if (result.product.has_value()) {
+            log_.warning(QStringLiteral("createProduct 失败: 产品编码已存在 code=%1")
+                             .arg(product.code));
+            emit productCreated(opRequestId, ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品已存在") } });
+            return;
+        }
+        // 不存在,创建新产品,结果由仓库信号转发
+        repository_->createProduct(product, buildAuditContext(), opRequestId);
+        return;
+    }
+    // 更新流程:编码查重后继续更新
+    if (auto it = pendingUpdateFinds_.find(opRequestId); it != pendingUpdateFinds_.end()) {
+        const Product product = it.value();
+        pendingUpdateFinds_.erase(it);
+        // 如果查询失败
+        if (result.error.has_value()) {
+            log_.error(QStringLiteral("updateProduct 查询产品编码失败: %1")
+                           .arg(result.error.value().errorMessage));
+            emit productUpdated(opRequestId, ProductOperationResult { false, std::nullopt, result.error.value() });
+            return;
+        }
+        // 如果已存在且编码不同(不是自己),更新失败
+        if (result.product.has_value() && result.product.value().id != product.id) {
+            log_.warning(QStringLiteral("updateProduct 失败: 产品编码已存在 code=%1")
+                             .arg(product.code));
+            emit productUpdated(opRequestId, ProductOperationResult { false, std::nullopt, AppError { AppErrorCategory::Validation, AppErrorCode::InvalidProduct, QStringLiteral("产品编码已存在") } });
+            return;
+        }
+        // 对应编码的产品不存在或是自己,更新产品,结果由仓库信号转发
+        repository_->updateProduct(product, buildAuditContext(), opRequestId);
+        return;
+    }
+    // 没有匹配的挂起流程,忽略
 }
 AuditContext ProductService::buildAuditContext() const noexcept
 {
