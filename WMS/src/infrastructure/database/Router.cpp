@@ -12,15 +12,15 @@ Router::Router(const DatabaseConfig &config, QObject *parent)
 }
 
 void Router::submit(const DatabaseTask &task, QObject *owner,
-                    DatabaseResultHandler callback) {
-  if (!owner)
+                    DatabaseResultHandler handler) {
+  if (!owner || !handler)
     return;
-  if (!callback)
-    return;
-  QUuid requestId = executor_.submitTask(task);
-  if (requestId.isNull())
-    return;
-  pendingCallbacks_.insert(requestId, PendingRequest{owner, std::move(callback)});
+  DatabaseTask prepare = task;
+  if (prepare.requestId.isNull())
+    prepare.requestId = QUuid::createUuid();
+  const QUuid requestId = prepare.requestId;
+  pendingCallbacks_.insert(requestId, PendingRequest{owner, handler});
+  executor_.submitTask(std::move(prepare));
 }
 
 void Router::onTaskFinished(const DatabaseResult &result) {
