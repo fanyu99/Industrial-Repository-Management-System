@@ -145,34 +145,12 @@ std::optional<OutboundOrderLine> MySqlOutboundRepository::mapOutboundOrderLine(
         return std::nullopt;
     return line;
 }
-// 根据ID查询出库订单
-void MySqlOutboundRepository::findById(
-    quint32 id,
-    QObject* owner,
-    OperateCallback callback)
+// 构建按ID查询订单的任务(header+lines两条语句)
+DatabaseTask MySqlOutboundRepository::buildFindByIdTask(quint32 id) const
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
-    if (id == 0) {
-        log_.warning(QStringLiteral("findById 失败: 订单ID无效"));
-        callback(OutboundOperationResult {
-            false,
-            std::nullopt,
-            AppError {
-                AppErrorCategory::Validation,
-                AppErrorCode::InvalidOutboundOrder,
-                QStringLiteral("订单ID无效") } }
-
-        );
-        return;
-    }
-    // 创建事务型语句(一句查订单Header,一句查Lines)
     DatabaseTask task;
     task.type = DatabaseTaskType::Transaction;
     task.requestId = QUuid::createUuid();
-
     // 1.查询Header
     DatabaseStatement statement1;
     statement1.type = StatementType::Query;
@@ -180,7 +158,6 @@ void MySqlOutboundRepository::findById(
         "SELECT id,order_no as orderNo,recipient,status,operator_id as operatorId,warehouse_id as warehouseId,remark,created_at as createdAt,updated_at as updatedAt,confirmed_at as confirmedAt FROM outbound_orders WHERE id = :id");
     statement1.parameters.insert("id", id);
     task.statements.append(statement1);
-
     // 2.查询Lines
     DatabaseStatement statement2;
     statement2.type = StatementType::Query;
@@ -188,137 +165,160 @@ void MySqlOutboundRepository::findById(
         "SELECT id as lineId,order_id as orderId,product_id as productId,quantity,unit_price as unitPrice FROM outbound_details WHERE order_id = :id");
     statement2.parameters.insert("id", id);
     task.statements.append(statement2);
-
-    // 包装lambda回调函数处理查询结果
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this, id](const DatabaseResult& result) {
-                                                        // 校验参数
-                                                        if (ownerPtr.isNull() || !callback)
-                                                            return;
-
-                                                        // 查询失败
-                                                        if (!result.isSucceeded()) {
-                                                            log_.error(QStringLiteral("查询出库订单数据库任务失败: %1 %2")
-                                                                           .arg(result.error.message, result.error.databaseText));
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                mapDatabaseErrorToAppError(result.error) });
-                                                            return;
-                                                        }
-                                                        // 如果查询结果小于2,查询失败
-                                                        if (result.statementResults.size() != 2) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单失败")) });
-                                                            return;
-                                                        }
-                                                        // 查询成功
-                                                        OutboundOrder order; // 订单
-                                                        const auto& headerResult = result.statementResults[0]; // Header结果
-                                                        const auto& linesResult = result.statementResults[1]; // Lines结果
-
-                                                        // 处理Header结果
-                                                        if (headerResult.columns.size() != MySqlOutboundRepository::headerColumns) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单Header失败,列数错误,订单(%1号)").arg(id)) });
-                                                            return;
-                                                        }
-                                                        if (headerResult.rows.size() != 0) {
-                                                            for (int i = 0; i < MySqlOutboundRepository::headerColumns; ++i) {
-                                                                const QString& colName = headerResult.columns[i];
-                                                                if (colName == "id")
-                                                                    order.id = headerResult.rows[0].value(i).toUInt();
-                                                                if (colName == "orderNo")
-                                                                    order.orderNo = headerResult.rows[0].value(i).toString();
-                                                                if (colName == "recipient")
-                                                                    order.recipient = headerResult.rows[0].value(i).toString();
-                                                                if (colName == "status") {
-                                                                    order.status = mapDatabaseStatusToEnum(headerResult.rows[0].value(i).toString());
-                                                                }
-                                                                if (colName == "operatorId")
-                                                                    order.operatorId = headerResult.rows[0].value(i).toUInt();
-                                                                if (colName == "warehouseId")
-                                                                    order.warehouseId = headerResult.rows[0].value(i).toUInt();
-                                                                if (colName == "remark")
-                                                                    order.remark = headerResult.rows[0].value(i).toString();
-                                                                if (colName == "confirmedAt") {
-                                                                    // 确认时间可能为空,为空设置为默认的std::nullopt
-                                                                    if (!headerResult.rows[0].value(i).isNull())
-                                                                        order.confirmedAt = headerResult.rows[0].value(i).toDateTime();
-                                                                }
-                                                                if (colName == "createdAt")
-                                                                    order.createdAt = headerResult.rows[0].value(i).toDateTime();
-                                                                if (colName == "updatedAt")
-                                                                    order.updatedAt = headerResult.rows[0].value(i).toDateTime();
-                                                            }
-                                                        }
-                                                        // 处理Lines结果
-                                                        if (linesResult.columns.size() != MySqlOutboundRepository::linesColumns) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,列数错误,订单(%1号)").arg(order.id)) });
-                                                            return;
-                                                        }
-                                                        if (linesResult.rows.size() == 0 && headerResult.rows.size() != 0) { // Lines结果为空,Header结果不为空,则查询失败
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,Lines结果为空,订单(%1号)数据空").arg(order.id)) });
-                                                            return;
-                                                        } else if (linesResult.rows.size() != 0 && headerResult.rows.size() == 0) { // Lines结果不为空,Header结果为空,则查询失败
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,Lines结果不为空,Header结果为空,订单(%1号)数据空").arg(order.id)) });
-                                                            return;
-                                                        } else if (linesResult.rows.size() != 0 && headerResult.rows.size() != 0) { // 都不为空,则查询成功
-                                                            // 遍历所有line
-                                                            for (int i = 0; i < linesResult.rows.size(); ++i) {
-                                                                std::optional<OutboundOrderLine> line = mapOutboundOrderLine(linesResult.columns, linesResult.rows[i]);
-                                                                if (!line.has_value()) {
-                                                                    callback(
-                                                                        OutboundOperationResult {
-                                                                            false,
-                                                                            std::nullopt,
-                                                                            AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,订单(%1号)第%2行数据转换错误").arg(order.id).arg(i + 1)) });
-                                                                    return;
-                                                                }
-                                                                order.lines.append(line.value());
-                                                            }
-                                                        }
-                                                        // 如果Lines结果为空,Header结果为空,查询任务成功,但查询结果空
-                                                        else {
-                                                            callback(
-                                                                OutboundOperationResult {
-                                                                    true,
-                                                                    std::nullopt,
-                                                                    std::nullopt });
-                                                            return;
-                                                        }
-
-                                                        // 最后统一回调
-                                                        callback(OutboundOperationResult {
-                                                            true,
-                                                            std::make_optional<OutboundOrder>(order),
-                                                            std::nullopt });
-                                                    });
+    return task;
+}
+// 构建按订单号查询订单的任务(header+lines两条语句)
+DatabaseTask MySqlOutboundRepository::buildFindByOrderNoTask(const QString& orderNo) const
+{
+    DatabaseTask task;
+    task.type = DatabaseTaskType::Transaction;
+    task.requestId = QUuid::createUuid();
+    // 1.查询Header
+    DatabaseStatement statement1;
+    statement1.type = StatementType::Query;
+    statement1.sql = QStringLiteral(
+        "SELECT id,order_no as orderNo,recipient,status,operator_id as operatorId,warehouse_id as warehouseId,remark,created_at as createdAt,updated_at as updatedAt,confirmed_at as confirmedAt FROM outbound_orders WHERE order_no = :orderNo");
+    statement1.parameters.insert("orderNo", orderNo);
+    task.statements.append(statement1);
+    // 2.查询Lines
+    DatabaseStatement statement2;
+    statement2.type = StatementType::Query;
+    statement2.sql = QStringLiteral(
+        "SELECT id as lineId,order_id as orderId,product_id as productId,quantity,unit_price as unitPrice FROM outbound_details WHERE order_id = (SELECT id FROM outbound_orders WHERE order_no = :orderNo)");
+    statement2.parameters.insert("orderNo", orderNo);
+    task.statements.append(statement2);
+    return task;
+}
+// 将订单查询结果(header+lines)映射为OutboundOrder
+// 返回std::nullopt时,若errorOut有值表示映射失败,否则表示查询成功但无数据
+std::optional<OutboundOrder> MySqlOutboundRepository::mapOrderResult(
+    const DatabaseResult& result,
+    const QString& idLabel,
+    std::optional<AppError>* errorOut) const
+{
+    // 如果查询结果不等于2,查询失败
+    if (result.statementResults.size() != 2) {
+        *errorOut = AppError::repositoryFailure(QStringLiteral("查询出库订单失败"));
+        return std::nullopt;
+    }
+    OutboundOrder order;
+    const auto& headerResult = result.statementResults[0];
+    const auto& linesResult = result.statementResults[1];
+    // 处理Header结果
+    if (headerResult.columns.size() != MySqlOutboundRepository::headerColumns) {
+        *errorOut = AppError::repositoryFailure(QStringLiteral("查询出库订单Header失败,列数错误,订单(%1号)").arg(idLabel));
+        return std::nullopt;
+    }
+    if (headerResult.rows.size() != 0) {
+        for (int i = 0; i < MySqlOutboundRepository::headerColumns; ++i) {
+            const QString& colName = headerResult.columns[i];
+            const QVariant value = headerResult.rows[0].value(i);
+            if (colName == "id")
+                order.id = value.toUInt();
+            if (colName == "orderNo")
+                order.orderNo = value.toString();
+            if (colName == "recipient")
+                order.recipient = value.toString();
+            if (colName == "status") {
+                order.status = mapDatabaseStatusToEnum(value.toString());
+            }
+            if (colName == "operatorId")
+                order.operatorId = value.toUInt();
+            if (colName == "warehouseId")
+                order.warehouseId = value.toUInt();
+            if (colName == "remark")
+                order.remark = value.toString();
+            if (colName == "confirmedAt") {
+                // 确认时间可能为空,为空设置为默认的std::nullopt
+                if (!value.isNull())
+                    order.confirmedAt = value.toDateTime();
+            }
+            if (colName == "createdAt")
+                order.createdAt = value.toDateTime();
+            if (colName == "updatedAt")
+                order.updatedAt = value.toDateTime();
+        }
+    }
+    // 处理Lines结果
+    if (linesResult.columns.size() != MySqlOutboundRepository::linesColumns) {
+        *errorOut = AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,列数错误,订单(%1号)").arg(idLabel));
+        return std::nullopt;
+    }
+    const bool hasHeader = headerResult.rows.size() != 0;
+    const bool hasLines = linesResult.rows.size() != 0;
+    // Header与Lines结果必须同时为空或同时非空
+    if (hasHeader != hasLines) {
+        *errorOut = AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,订单(%1号)Header与Lines数据不一致").arg(idLabel));
+        return std::nullopt;
+    }
+    // Lines和Header都为空,查询成功但无数据
+    if (!hasHeader && !hasLines) {
+        return std::nullopt;
+    }
+    // 遍历所有line
+    for (int i = 0; i < linesResult.rows.size(); ++i) {
+        std::optional<OutboundOrderLine> line = mapOutboundOrderLine(linesResult.columns, linesResult.rows[i]);
+        if (!line.has_value()) {
+            *errorOut = AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,订单(%1号)第%2行数据转换错误").arg(idLabel).arg(i + 1));
+            return std::nullopt;
+        }
+        order.lines.append(line.value());
+    }
+    return order;
+}
+// 根据ID查询出库订单
+void MySqlOutboundRepository::findById(
+    quint32 id,
+    QUuid opRequestId)
+{
+    if (id == 0) {
+        log_.warning(QStringLiteral("findById 失败: 订单ID无效"));
+        emit orderFound(opRequestId, OutboundOperationResult {
+            false,
+            std::nullopt,
+            AppError {
+                AppErrorCategory::Validation,
+                AppErrorCode::InvalidOutboundOrder,
+                QStringLiteral("订单ID无效") } });
+        return;
+    }
+    DatabaseTask task = buildFindByIdTask(id);
+    // 构造信号发射器处理查询结果
+    SignalEmitter emitter = [this, id, opRequestId](const DatabaseResult& result) {
+        // 查询失败
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("查询出库订单数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit orderFound(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        std::optional<AppError> mapError;
+        const auto order = mapOrderResult(result, QString::number(id), &mapError);
+        if (mapError.has_value()) {
+            emit orderFound(opRequestId, OutboundOperationResult { false, std::nullopt, mapError });
+            return;
+        }
+        // 查询成功但无数据
+        if (!order.has_value()) {
+            emit orderFound(opRequestId, OutboundOperationResult { true, std::nullopt, std::nullopt });
+            return;
+        }
+        // 查询成功
+        emit orderFound(opRequestId, OutboundOperationResult { true, std::make_optional<OutboundOrder>(order.value()), std::nullopt });
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 // 根据编号查询出库订单
 void MySqlOutboundRepository::findByOrderNo(
     const QString& orderNo,
-    QObject* owner,
-    OperateCallback callback)
+    QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     if (orderNo.trimmed().isEmpty()) {
-        callback(OutboundOperationResult {
+        emit orderFound(opRequestId, OutboundOperationResult {
             false,
             std::nullopt,
             AppError {
@@ -327,158 +327,47 @@ void MySqlOutboundRepository::findByOrderNo(
                 QStringLiteral("订单编号不能为空") } });
         return;
     }
-    // 创建事务型语句(一句查订单Header,一句查Lines)
-    DatabaseTask task;
-    task.type = DatabaseTaskType::Transaction;
-    task.requestId = QUuid::createUuid();
-
-    // 1.查询Header
-    DatabaseStatement statement1;
-    statement1.type = StatementType::Query;
-    statement1.sql = QStringLiteral(
-        "SELECT id,order_no as orderNo,recipient,status,operator_id as operatorId,warehouse_id as warehouseId,remark,created_at as createdAt,updated_at as updatedAt,confirmed_at as confirmedAt FROM outbound_orders WHERE order_no = :orderNo");
-    statement1.parameters.insert("orderNo", orderNo.trimmed());
-    task.statements.append(statement1);
-
-    // 2.查询Lines
-    DatabaseStatement statement2;
-    statement2.type = StatementType::Query;
-    statement2.sql = QStringLiteral(
-        "SELECT id as lineId,order_id as orderId,product_id as productId,quantity,unit_price as unitPrice FROM outbound_details WHERE order_id = (SELECT id FROM outbound_orders WHERE order_no = :orderNo)");
-    statement2.parameters.insert("orderNo", orderNo.trimmed());
-    task.statements.append(statement2);
-
-    // 包装lambda回调函数处理查询结果
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), orderNo = orderNo.trimmed(), this](const DatabaseResult& result) {
-                                                        // 校验参数
-                                                        if (ownerPtr.isNull() || !callback)
-                                                            return;
-                                                        // 查询失败
-                                                        if (!result.isSucceeded()) {
-                                                            log_.error(QStringLiteral("查询出库订单数据库任务失败: %1 %2")
-                                                                           .arg(result.error.message, result.error.databaseText));
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                mapDatabaseErrorToAppError(result.error) });
-                                                            return;
-                                                        }
-                                                        // 如果查询结果不等于2,查询失败
-                                                        if (result.statementResults.size() != 2) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单失败")) });
-                                                            return;
-                                                        }
-                                                        // 查询成功
-                                                        OutboundOrder order;
-                                                        const auto& headerResult = result.statementResults[0];
-                                                        const auto& linesResult = result.statementResults[1];
-
-                                                        // 处理Header结果
-                                                        if (headerResult.columns.size() != MySqlOutboundRepository::headerColumns) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单Header失败,列数错误,订单(%1号)").arg(orderNo)) });
-                                                            return;
-                                                        }
-                                                        if (headerResult.rows.size() != 0) {
-                                                            for (int i = 0; i < MySqlOutboundRepository::headerColumns; ++i) {
-                                                                const QString& colName = headerResult.columns[i];
-                                                                if (colName == "id")
-                                                                    order.id = headerResult.rows[0].value(i).toUInt();
-                                                                if (colName == "orderNo")
-                                                                    order.orderNo = headerResult.rows[0].value(i).toString();
-                                                                if (colName == "recipient")
-                                                                    order.recipient = headerResult.rows[0].value(i).toString();
-                                                                if (colName == "status") {
-                                                                    order.status = mapDatabaseStatusToEnum(headerResult.rows[0].value(i).toString());
-                                                                }
-                                                                if (colName == "operatorId")
-                                                                    order.operatorId = headerResult.rows[0].value(i).toUInt();
-                                                                if (colName == "warehouseId")
-                                                                    order.warehouseId = headerResult.rows[0].value(i).toUInt();
-                                                                if (colName == "remark")
-                                                                    order.remark = headerResult.rows[0].value(i).toString();
-                                                                if (colName == "confirmedAt") {
-                                                                    if (!headerResult.rows[0].value(i).isNull())
-                                                                        order.confirmedAt = headerResult.rows[0].value(i).toDateTime();
-                                                                }
-                                                                if (colName == "createdAt")
-                                                                    order.createdAt = headerResult.rows[0].value(i).toDateTime();
-                                                                if (colName == "updatedAt")
-                                                                    order.updatedAt = headerResult.rows[0].value(i).toDateTime();
-                                                            }
-                                                        }
-                                                        // 处理Lines结果
-                                                        if (linesResult.columns.size() != MySqlOutboundRepository::linesColumns) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,列数错误,订单(%1号)").arg(order.orderNo)) });
-                                                            return;
-                                                        }
-                                                        if (linesResult.rows.size() == 0 && headerResult.rows.size() != 0) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,Lines结果为空,订单(%1号)数据空").arg(order.orderNo)) });
-                                                            return;
-                                                        } else if (linesResult.rows.size() != 0 && headerResult.rows.size() == 0) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,Lines结果不为空,Header结果为空,订单(%1号)数据空").arg(order.orderNo)) });
-                                                            return;
-                                                        } else if (linesResult.rows.size() != 0 && headerResult.rows.size() != 0) {
-                                                            for (int i = 0; i < linesResult.rows.size(); ++i) {
-                                                                const auto line = mapOutboundOrderLine(linesResult.columns, linesResult.rows[i]);
-                                                                if (!line.has_value()) {
-                                                                    callback(
-                                                                        OutboundOperationResult {
-                                                                            false,
-                                                                            std::nullopt,
-                                                                            AppError::repositoryFailure(QStringLiteral("查询出库订单Lines失败,订单(%1号)第%2行数据转换错误").arg(order.orderNo).arg(i + 1)) });
-                                                                    return;
-                                                                }
-                                                                order.lines.append(line.value());
-                                                            }
-                                                        }
-                                                        // Lines和Header都为空,查询成功但无数据
-                                                        else {
-                                                            callback(
-                                                                OutboundOperationResult {
-                                                                    true,
-                                                                    std::nullopt,
-                                                                    std::nullopt });
-                                                            return;
-                                                        }
-
-                                                        // 最后统一回调
-                                                        callback(OutboundOperationResult {
-                                                            true,
-                                                            std::make_optional<OutboundOrder>(order),
-                                                            std::nullopt });
-                                                    });
+    DatabaseTask task = buildFindByOrderNoTask(orderNo.trimmed());
+    // 构造信号发射器处理查询结果
+    SignalEmitter emitter = [this, orderNo = orderNo.trimmed(), opRequestId](const DatabaseResult& result) {
+        // 查询失败
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("查询出库订单数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit orderFound(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        std::optional<AppError> mapError;
+        const auto order = mapOrderResult(result, orderNo, &mapError);
+        if (mapError.has_value()) {
+            emit orderFound(opRequestId, OutboundOperationResult { false, std::nullopt, mapError });
+            return;
+        }
+        // 查询成功但无数据
+        if (!order.has_value()) {
+            emit orderFound(opRequestId, OutboundOperationResult { true, std::nullopt, std::nullopt });
+            return;
+        }
+        // 查询成功
+        emit orderFound(opRequestId, OutboundOperationResult { true, std::make_optional<OutboundOrder>(order.value()), std::nullopt });
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 // 分页查询出库订单
 void MySqlOutboundRepository::listOrders(
     const OutboundOrderFilter& filter,
     const PageRequest& request,
-    QObject* owner,
-    PageCallback callback)
+    QUuid opRequestId)
 {
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback) {
-        return;
-    }
     if (request.page <= 0 || request.pageSize <= 0) {
         log_.warning(QStringLiteral("listOrders 失败: 分页参数错误 page=%1 pageSize=%2")
                          .arg(request.page)
                          .arg(request.pageSize));
-        callback(OutboundPageResult {
+        emit ordersListed(opRequestId, OutboundPageResult {
             false,
             {},
             AppError::repositoryFailure(QStringLiteral("分页查询出库订单失败,分页参数错误")) });
@@ -547,126 +436,119 @@ void MySqlOutboundRepository::listOrders(
     statement2.parameters.insert("limit", request.pageSize);
     task.statements.append(statement2);
 
-    // 包装lambda回调函数
-    router_.submit(task, ownerPtr.data(), [ownerPtr, request, callback = std::move(callback), this](const DatabaseResult& result) {
-                                                        if (ownerPtr.isNull() || !callback) {
-                                                            return;
-                                                        }
-                                                        if (!result.isSucceeded()) {
-                                                            log_.error(QStringLiteral("listOrders 数据库任务失败: %1 %2")
-                                                                           .arg(result.error.message, result.error.databaseText));
-                                                            callback(OutboundPageResult {
-                                                                false,
-                                                                {},
-                                                                mapDatabaseErrorToAppError(result.error) });
-                                                            return;
-                                                        }
-                                                        // 如果查询结果小于2,查询失败
-                                                        if (result.statementResults.size() != 2) {
-                                                            callback(OutboundPageResult {
-                                                                false,
-                                                                {},
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单分页数据失败")) });
-                                                            return;
-                                                        }
-                                                        // 1.总记录数
-                                                        const auto& countResult = result.statementResults[0];
-                                                        if (countResult.rows.isEmpty() || countResult.columns.size() != 1 || countResult.rows.constFirst().isEmpty()) { // 如果获取总记录数的结果空
-                                                            callback(OutboundPageResult {
-                                                                false,
-                                                                {},
-                                                                AppError::repositoryFailure(QStringLiteral("查询出库订单分页数据为空/异常")) });
-                                                            return;
-                                                        }
-                                                        int total = countResult.rows.constFirst().value(0).toInt(); // 总记录数
-                                                        // 2. 获取分页数据
-                                                        const auto& pageResult = result.statementResults[1]; // 分页数据
-                                                        QVector<OutboundOrderListItemDto> items; // 分页订单列表
-                                                        for (int i = 0; i < pageResult.rows.size(); ++i) {
-                                                            const auto& row = pageResult.rows[i];
-                                                            OutboundOrderListItemDto dto;
-                                                            if (row.size() != pageResult.columns.size()) {
-                                                                callback(OutboundPageResult {
-                                                                    false, {},
-                                                                    AppError::repositoryFailure(QStringLiteral("查询出库订单分页数据列数不匹配")) });
-                                                                return;
-                                                            }
-                                                            for (int j = 0; j < pageResult.columns.size(); ++j) {
-                                                                const QString& colName = pageResult.columns[j];
-                                                                if (colName == "id")
-                                                                    dto.id = row.value(j).toInt();
+    // 构造信号发射器处理查询结果
+    SignalEmitter emitter = [this, request, opRequestId](const DatabaseResult& result) {
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("listOrders 数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit ordersListed(opRequestId, OutboundPageResult {
+                false,
+                {},
+                mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        // 如果查询结果小于2,查询失败
+        if (result.statementResults.size() != 2) {
+            emit ordersListed(opRequestId, OutboundPageResult {
+                false,
+                {},
+                AppError::repositoryFailure(QStringLiteral("查询出库订单分页数据失败")) });
+            return;
+        }
+        // 1.总记录数
+        const auto& countResult = result.statementResults[0];
+        if (countResult.rows.isEmpty() || countResult.columns.size() != 1 || countResult.rows.constFirst().isEmpty()) { // 如果获取总记录数的结果空
+            emit ordersListed(opRequestId, OutboundPageResult {
+                false,
+                {},
+                AppError::repositoryFailure(QStringLiteral("查询出库订单分页数据为空/异常")) });
+            return;
+        }
+        int total = countResult.rows.constFirst().value(0).toInt(); // 总记录数
+        // 2. 获取分页数据
+        const auto& pageResult = result.statementResults[1]; // 分页数据
+        QVector<OutboundOrderListItemDto> items; // 分页订单列表
+        for (int i = 0; i < pageResult.rows.size(); ++i) {
+            const auto& row = pageResult.rows[i];
+            OutboundOrderListItemDto dto;
+            if (row.size() != pageResult.columns.size()) {
+                emit ordersListed(opRequestId, OutboundPageResult {
+                    false, {},
+                    AppError::repositoryFailure(QStringLiteral("查询出库订单分页数据列数不匹配")) });
+                return;
+            }
+            for (int j = 0; j < pageResult.columns.size(); ++j) {
+                const QString& colName = pageResult.columns[j];
+                if (colName == "id")
+                    dto.id = row.value(j).toInt();
 
-                                                                if (colName == "orderNo")
-                                                                    dto.orderNo = row.value(j).toString();
-                                                                if (colName == "recipient")
-                                                                    dto.recipient = row.value(j).toString();
-                                                                if (colName == "status")
-                                                                    dto.status = mapDatabaseStatusToEnum(row.value(j).toString());
-                                                                if (colName == "warehouseId")
-                                                                    dto.warehouseId = row.value(j).toInt();
-                                                                if (colName == "warehouseName")
-                                                                    dto.warehouseName = row.value(j).toString();
-                                                                if (colName == "operatorId")
-                                                                    dto.operatorId = row.value(j).toInt();
-                                                                if (colName == "operatorName")
-                                                                    dto.operatorName = row.value(j).toString();
-                                                                if (colName == "lineCount")
-                                                                    dto.lineCount = row.value(j).toInt();
-                                                                if (colName == "totalQuantity")
-                                                                    dto.totalQuantity = row.value(j).toInt();
-                                                                if (colName == "createdAt")
-                                                                    dto.createdAt = row.value(j).toDateTime();
-                                                                if (colName == "updatedAt")
-                                                                    dto.updatedAt = row.value(j).toDateTime();
-                                                                if (colName == "confirmedAt") {
-                                                                    if (!row.value(j).isNull())
-                                                                        dto.confirmedAt = row.value(j).toDateTime();
-                                                                }
-                                                            }
-                                                            // 校验数据是否正常
-                                                            if (dto.id == 0 || dto.orderNo.trimmed().isEmpty() || dto.recipient.trimmed().isEmpty() || dto.operatorId == 0 || dto.warehouseId == 0 || dto.lineCount < 0 || dto.totalQuantity <= 0 || dto.operatorName.trimmed().isEmpty() || dto.warehouseName.trimmed().isEmpty()) {
-                                                                callback(OutboundPageResult {
-                                                                    false,
-                                                                    {},
-                                                                    AppError::repositoryFailure(QStringLiteral("订单分页数据映射异常")) });
-                                                                return;
-                                                            }
-                                                            items.append(dto);
-                                                        }
-                                                        // 封装最后的分页结果
-                                                        PageResult<OutboundOrderListItemDto> page;
-                                                        page.items = std::move(items);
-                                                        page.total = total;
-                                                        page.page = request.page;
-                                                        page.pageSize = request.pageSize;
-                                                        callback(OutboundPageResult {
-                                                            true,
-                                                            page,
-                                                            std::nullopt });
-                                                    });
+                if (colName == "orderNo")
+                    dto.orderNo = row.value(j).toString();
+                if (colName == "recipient")
+                    dto.recipient = row.value(j).toString();
+                if (colName == "status")
+                    dto.status = mapDatabaseStatusToEnum(row.value(j).toString());
+                if (colName == "warehouseId")
+                    dto.warehouseId = row.value(j).toInt();
+                if (colName == "warehouseName")
+                    dto.warehouseName = row.value(j).toString();
+                if (colName == "operatorId")
+                    dto.operatorId = row.value(j).toInt();
+                if (colName == "operatorName")
+                    dto.operatorName = row.value(j).toString();
+                if (colName == "lineCount")
+                    dto.lineCount = row.value(j).toInt();
+                if (colName == "totalQuantity")
+                    dto.totalQuantity = row.value(j).toInt();
+                if (colName == "createdAt")
+                    dto.createdAt = row.value(j).toDateTime();
+                if (colName == "updatedAt")
+                    dto.updatedAt = row.value(j).toDateTime();
+                if (colName == "confirmedAt") {
+                    if (!row.value(j).isNull())
+                        dto.confirmedAt = row.value(j).toDateTime();
+                }
+            }
+            // 校验数据是否正常
+            if (dto.id == 0 || dto.orderNo.trimmed().isEmpty() || dto.recipient.trimmed().isEmpty() || dto.operatorId == 0 || dto.warehouseId == 0 || dto.lineCount < 0 || dto.totalQuantity <= 0 || dto.operatorName.trimmed().isEmpty() || dto.warehouseName.trimmed().isEmpty()) {
+                emit ordersListed(opRequestId, OutboundPageResult {
+                    false,
+                    {},
+                    AppError::repositoryFailure(QStringLiteral("订单分页数据映射异常")) });
+                return;
+            }
+            items.append(dto);
+        }
+        // 封装最后的分页结果
+        PageResult<OutboundOrderListItemDto> page;
+        page.items = std::move(items);
+        page.total = total;
+        page.page = request.page;
+        page.pageSize = request.pageSize;
+        emit ordersListed(opRequestId, OutboundPageResult {
+            true,
+            page,
+            std::nullopt });
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 // 创建草稿订单(注意:需要生成有效的OrderNo和订单ID)
 void MySqlOutboundRepository::createDraft(
     const OutboundOrder& order,
     const AuditContext& auditContext,
-    QObject* owner,
-    OperateCallback callback)
+    QUuid opRequestId)
 {
-    // 检验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     if (order.recipient.trimmed().isEmpty() || order.operatorId == 0 || order.warehouseId == 0 || order.lines.isEmpty()) {
         log_.warning(QStringLiteral("createDraft 失败: 订单参数错误 recipient=%1 operatorId=%2 warehouseId=%3 lines=%4")
                          .arg(order.recipient)
                          .arg(order.operatorId)
                          .arg(order.warehouseId)
                          .arg(order.lines.size()));
-        callback(
-            OutboundOperationResult {
-                false,
-                std::nullopt,
-                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单参数错误")) });
+        emit draftCreated(opRequestId, OutboundOperationResult {
+            false,
+            std::nullopt,
+            AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单参数错误")) });
         return;
     }
     // 生成订单号: OUT-YYYYMMDD-NNNNNN 日期+序号
@@ -715,23 +597,22 @@ void MySqlOutboundRepository::createDraft(
     task.statements.append(statement_generated);
     // 插入outbound_details表语句
     for (const auto& line : order.lines) {
+        if (line.quantity <= 0 || line.unitPrice < 0 || line.productId == 0) {
+            log_.warning(QStringLiteral("createDraft 失败: 订单行参数错误 productId=%1 quantity=%2")
+                             .arg(line.productId)
+                             .arg(line.quantity));
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单行参数错误")) });
+            return;
+        }
         DatabaseStatement lineStatement;
         lineStatement.type = StatementType::Command;
         lineStatement.sql = QStringLiteral("INSERT INTO outbound_details(order_id,product_id,quantity,unit_price) SELECT @new_order_id,:productId,:quantity,:unitPrice FROM DUAL WHERE EXISTS (SELECT 1 FROM products WHERE id = :productId)");
         lineStatement.parameters.insert("productId", line.productId);
         lineStatement.parameters.insert("quantity", line.quantity);
         lineStatement.parameters.insert("unitPrice", line.unitPrice);
-        if (line.quantity <= 0 || line.unitPrice < 0 || line.productId == 0) {
-            log_.warning(QStringLiteral("createDraft 失败: 订单行参数错误 productId=%1 quantity=%2")
-                             .arg(line.productId)
-                             .arg(line.quantity));
-            callback(
-                OutboundOperationResult {
-                    false,
-                    std::nullopt,
-                    AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单行参数错误")) });
-            return;
-        }
         task.statements.append(lineStatement);
     }
     // 审计日志写入语句
@@ -749,131 +630,144 @@ void MySqlOutboundRepository::createDraft(
     statementAudit.parameters.insert("recipient", order.recipient);
     statementAudit.parameters.insert("warehouseId", order.warehouseId);
     task.statements.append(statementAudit);
-    // 包装lambda函数
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), order, this, task](const DatabaseResult& result) {
-                                                        if (ownerPtr.isNull() || !callback)
-                                                            return;
-                                                        if (!result.isSucceeded()) {
-                                                            log_.error(QStringLiteral("createDraft 事务失败: %1 %2, failedStatementIndex=%3")
-                                                                           .arg(result.error.message, result.error.databaseText)
-                                                                           .arg(result.failedStatementIndex));
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt, mapDatabaseErrorToAppError(result.error, QStringLiteral("createDraft"), result.failedStatementIndex) });
-                                                            return;
-                                                        }
-                                                        // 校验结果
-                                                        if (result.statementResults.size() != 6 + order.lines.size()) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单创建结果数量错误")) });
-                                                            return;
-                                                        }
-                                                        if (result.statementResults[2].lastInsertId.toInt() == 0) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单ID异常")) });
-                                                            return;
-                                                        }
-                                                        if (result.statementResults[2].affectedRows != 1) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单ID插入失败")) });
-                                                            return;
-                                                        }
-                                                        for (int i = 5; i < result.statementResults.size() - 1; ++i) {
-                                                            const auto& lineResult = result.statementResults[i];
-                                                            if (lineResult.affectedRows != 1) {
-                                                                const int lineIndex = i - 5;
-                                                                const quint32 productId = (lineIndex >= 0 && lineIndex < static_cast<int>(order.lines.size()))
-                                                                    ? order.lines[lineIndex].productId
-                                                                    : 0;
-                                                                const QString errorMsg = productId > 0
-                                                                    ? QStringLiteral("创建草稿订单失败,产品ID %1 不存在或已停用").arg(productId)
-                                                                    : QStringLiteral("创建草稿订单失败,订单行插入失败");
-                                                                callback(OutboundOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError::repositoryFailure(errorMsg) });
-                                                                return;
-                                                            }
-                                                        }
-                                                        // 校验审计日志写入
-                                                        const auto& auditResult = result.statementResults.last();
-                                                        if (auditResult.affectedRows != 1) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,审计日志写入异常")) });
-                                                            return;
-                                                        }
-                                                        // 从SELECT结果中读取生成的订单号
-                                                        const auto& genResult = result.statementResults[4];
-                                                        const QString orderNoStr = (genResult.rows.size() == 1 && genResult.rows[0].length() >= 1)
-                                                            ? genResult.rows[0].value(0).toString()
-                                                            : QString();
-                                                        if (orderNoStr.isEmpty()) {
-                                                            callback(OutboundOperationResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,无法获取生成的订单号/订单号为空")) });
-                                                            return;
-                                                        }
-                                                        // 回查订单
-                                                        findByOrderNo(orderNoStr, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const OutboundOperationResult& result) {
-                                                            if (ownerPtr.isNull() || !callback)
-                                                                return;
-                                                            if (!result.success) {
-                                                                callback(OutboundOperationResult {
-                                                                    false, std::nullopt,
-                                                                    result.error.has_value() ? result.error.value() : AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单创建回查失败")) });
-                                                                return;
-                                                            }
-                                                            if (result.error.has_value()) {
-                                                                callback(OutboundOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    result.error.value() });
-                                                                return;
-                                                            }
-
-                                                            if (!result.order.has_value()) {
-                                                                callback(OutboundOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError {
-                                                                        AppErrorCategory::Validation,
-                                                                        AppErrorCode::OutboundOrderNotFound,
-                                                                        QStringLiteral("创建草稿订单失败,订单创建回查失败,订单数据不存在") } });
-                                                                return;
-                                                            }
-                                                            if (result.order.value().status != OutboundOrderStatus::Draft) {
-                                                                callback(OutboundOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单创建回查失败,订单状态非草稿")) });
-                                                                return;
-                                                            }
-
-                                                            for (const auto& line : result.order.value().lines) {
-                                                                if (line.orderId != result.order.value().id) {
-                                                                    callback(OutboundOperationResult {
-                                                                        false,
-                                                                        std::nullopt,
-                                                                        AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单创建回查失败,订单行订单ID异常")) });
-                                                                    return;
-                                                                }
-                                                            }
-
-                                                            callback(OutboundOperationResult {
-                                                                true,
-                                                                result.order.value(),
-                                                                std::nullopt });
-                                                        });
-                                                    });
+    // 构造信号发射器处理事务结果
+    SignalEmitter emitter = [this, opRequestId, order](const DatabaseResult& result) {
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("createDraft 事务失败: %1 %2, failedStatementIndex=%3")
+                           .arg(result.error.message, result.error.databaseText)
+                           .arg(result.failedStatementIndex));
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt, mapDatabaseErrorToAppError(result.error, QStringLiteral("createDraft"), result.failedStatementIndex) });
+            return;
+        }
+        // 校验结果
+        if (result.statementResults.size() != 6 + order.lines.size()) {
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单创建结果数量错误")) });
+            return;
+        }
+        if (result.statementResults[2].lastInsertId.toInt() == 0) {
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单ID异常")) });
+            return;
+        }
+        if (result.statementResults[2].affectedRows != 1) {
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单ID插入失败")) });
+            return;
+        }
+        for (int i = 5; i < result.statementResults.size() - 1; ++i) {
+            const auto& lineResult = result.statementResults[i];
+            if (lineResult.affectedRows != 1) {
+                const int lineIndex = i - 5;
+                const quint32 productId = (lineIndex >= 0 && lineIndex < static_cast<int>(order.lines.size()))
+                    ? order.lines[lineIndex].productId
+                    : 0;
+                const QString errorMsg = productId > 0
+                    ? QStringLiteral("创建草稿订单失败,产品ID %1 不存在或已停用").arg(productId)
+                    : QStringLiteral("创建草稿订单失败,订单行插入失败");
+                emit draftCreated(opRequestId, OutboundOperationResult {
+                    false,
+                    std::nullopt,
+                    AppError::repositoryFailure(errorMsg) });
+                return;
+            }
+        }
+        // 校验审计日志写入
+        const auto& auditResult = result.statementResults.last();
+        if (auditResult.affectedRows != 1) {
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,审计日志写入异常")) });
+            return;
+        }
+        // 从SELECT结果中读取生成的订单号
+        const auto& genResult = result.statementResults[4];
+        const QString orderNoStr = (genResult.rows.size() == 1 && genResult.rows[0].length() >= 1)
+            ? genResult.rows[0].value(0).toString()
+            : QString();
+        if (orderNoStr.isEmpty()) {
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,无法获取生成的订单号/订单号为空")) });
+            return;
+        }
+        // 回查订单
+        submitFindByOrderNoForCreate(orderNoStr, opRequestId);
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
+}
+// 创建草稿订单后的回查:按订单号查询订单,校验后发出draftCreated
+void MySqlOutboundRepository::submitFindByOrderNoForCreate(
+    const QString& orderNo,
+    QUuid opRequestId)
+{
+    DatabaseTask task = buildFindByOrderNoTask(orderNo);
+    // 构造信号发射器处理回查结果
+    SignalEmitter emitter = [this, opRequestId](const DatabaseResult& result) {
+        // 查询失败
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("创建草稿订单回查数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        std::optional<AppError> mapError;
+        const auto order = mapOrderResult(result, QStringLiteral("回查"), &mapError);
+        if (mapError.has_value()) {
+            emit draftCreated(opRequestId, OutboundOperationResult { false, std::nullopt, mapError });
+            return;
+        }
+        // 回查未返回订单数据
+        if (!order.has_value()) {
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError {
+                    AppErrorCategory::Validation,
+                    AppErrorCode::OutboundOrderNotFound,
+                    QStringLiteral("创建草稿订单失败,订单创建回查失败,订单数据不存在") } });
+            return;
+        }
+        // 回查订单状态非草稿
+        if (order->status != OutboundOrderStatus::Draft) {
+            emit draftCreated(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单创建回查失败,订单状态非草稿")) });
+            return;
+        }
+        // 回查订单行订单ID校验
+        for (const auto& line : order->lines) {
+            if (line.orderId != order->id) {
+                emit draftCreated(opRequestId, OutboundOperationResult {
+                    false,
+                    std::nullopt,
+                    AppError::repositoryFailure(QStringLiteral("创建草稿订单失败,订单创建回查失败,订单行订单ID异常")) });
+                return;
+            }
+        }
+        // 回查成功
+        emit draftCreated(opRequestId, OutboundOperationResult {
+            true,
+            std::make_optional<OutboundOrder>(order.value()),
+            std::nullopt });
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 // 确认出库订单
 // 1. 先预读出库订单(含全部明细),用于构建逐行条件扣减语句
@@ -885,16 +779,11 @@ void MySqlOutboundRepository::createDraft(
 void MySqlOutboundRepository::confirmOrder(
     quint32 id,
     const AuditContext& auditContext,
-    QObject* owner,
-    OperateCallback callback)
+    QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     if (id == 0) {
         log_.warning(QStringLiteral("confirmOrder 失败: 订单ID无效"));
-        callback(OutboundOperationResult {
+        emit orderConfirmed(opRequestId, OutboundOperationResult {
             false,
             std::nullopt,
             AppError::repositoryFailure(QStringLiteral("确认出库失败,订单ID无效")) });
@@ -902,36 +791,37 @@ void MySqlOutboundRepository::confirmOrder(
     }
     if (auditContext.operatorId == 0) {
         log_.warning(QStringLiteral("confirmOrder 失败: 操作人ID无效"));
-        callback(OutboundOperationResult {
+        emit orderConfirmed(opRequestId, OutboundOperationResult {
             false,
             std::nullopt,
             AppError::repositoryFailure(QStringLiteral("确认出库失败,操作人ID无效")) });
         return;
     }
     // 预读出库订单(含明细),构建逐行扣减需要明细的productId/quantity和订单的warehouseId
-    findById(id, ownerPtr.data(), [this, id, auditContext, ownerPtr, callback = std::move(callback)](const OutboundOperationResult& preResult) {
-        if (ownerPtr.isNull() || !callback)
+    DatabaseTask preTask = buildFindByIdTask(id);
+    // 构造信号发射器处理预读结果
+    SignalEmitter preEmitter = [this, id, auditContext, opRequestId](const DatabaseResult& result) {
+        // 查询失败
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("查询出库订单数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                mapDatabaseErrorToAppError(result.error) });
             return;
-        if (!preResult.success) {
+        }
+        std::optional<AppError> mapError;
+        const auto order = mapOrderResult(result, QString::number(id), &mapError);
+        if (mapError.has_value()) {
             log_.error(QStringLiteral("confirmOrder 预读订单失败: %1")
-                           .arg(preResult.error.has_value()
-                                    ? preResult.error.value().errorMessage
-                                    : QStringLiteral("订单查找失败")));
-            callback(OutboundOperationResult {
-                false,
-                std::nullopt,
-                preResult.error.has_value() ? preResult.error.value() : AppError::repositoryFailure(QStringLiteral("确认出库失败,订单查找失败")) });
+                           .arg(mapError->errorMessage));
+            emit orderConfirmed(opRequestId, OutboundOperationResult { false, std::nullopt, mapError });
             return;
         }
-        if (preResult.error.has_value()) {
-            callback(OutboundOperationResult {
-                false,
-                std::nullopt,
-                preResult.error.value() });
-            return;
-        }
-        if (!preResult.order.has_value()) {
-            callback(OutboundOperationResult {
+        // 预读未返回订单数据
+        if (!order.has_value()) {
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
                 false,
                 std::nullopt,
                 AppError {
@@ -940,221 +830,244 @@ void MySqlOutboundRepository::confirmOrder(
                     QStringLiteral("确认出库失败,出库订单不存在") } });
             return;
         }
-        const OutboundOrder order = preResult.order.value();
-        const int lineCount = order.lines.size();
-        if (lineCount == 0) {
-            callback(OutboundOperationResult {
+        // 提交确认事务
+        submitConfirmTransaction(id, auditContext, opRequestId, order.value());
+    };
+    // 提交预读任务与信号发射器到Router
+    router_.submit(preTask, this, std::move(preEmitter));
+}
+// 确认订单第一级:预读订单(含明细),构建逐行扣减事务后提交,完成后发出orderConfirmed或进入回查
+void MySqlOutboundRepository::submitConfirmTransaction(
+    quint32 id,
+    const AuditContext& auditContext,
+    QUuid opRequestId,
+    const OutboundOrder& order)
+{
+    const int lineCount = order.lines.size();
+    if (lineCount == 0) {
+        emit orderConfirmed(opRequestId, OutboundOperationResult {
+            false,
+            std::nullopt,
+            AppError::repositoryFailure(QStringLiteral("确认出库失败,订单没有明细行")) });
+        return;
+    }
+    const quint32 warehouseId = order.warehouseId;
+
+    // 1.生成流水号: MOV-YYYYMMDD-NNNNNN (日期+当日序号)
+    const QString prefix = QStringLiteral("MOV-%1-").arg(
+        QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd")));
+
+    DatabaseStatement statement_seq; // 获取当前最大序号,movement_no序号每次递增
+    statement_seq.type = StatementType::Command;
+    statement_seq.sql = QStringLiteral(
+        "SET @seq = (SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(movement_no, '-', -1) AS UNSIGNED)), 0) "
+        "FROM stock_movements WHERE movement_no LIKE :prefixPattern)");
+    statement_seq.parameters.insert("prefixPattern", prefix + QStringLiteral("%"));
+
+    // 2.创建更新订单状态语句(条件守卫: 必须是草稿,防止重复确认/确认已取消订单)
+    DatabaseStatement statement1;
+    statement1.type = StatementType::Command;
+    statement1.expectedAffectedRows = 1; // 设置期望,如果更新失败直接回滚
+    statement1.sql = QStringLiteral(
+        "UPDATE outbound_orders "
+        "SET status = 'confirmed', "
+        "    operator_id = :operatorId, "
+        "    confirmed_at = NOW(3) "
+        "WHERE id = :id "
+        "  AND status = 'draft'");
+    statement1.parameters.insert("id", id);
+    statement1.parameters.insert("operatorId", auditContext.operatorId);
+
+    // 3.按行条件扣减库存(逐行独立 UPDATE,每个语句带预期影响行数守卫)
+    //    条件 quantity >= :qty 保证并发/多行场景下库存不会变成负数;
+    //    任一行 affectedRows==0(无库存记录或库存不足)都会使事务回滚(不支持部分出库)
+    DatabaseTask task;
+    task.type = DatabaseTaskType::Transaction;
+    task.requestId = QUuid::createUuid();
+    task.statements.append(statement_seq);
+    task.statements.append(statement1);
+    for (const auto& line : order.lines) {
+        DatabaseStatement deductStatement;
+        deductStatement.type = StatementType::Command;
+        deductStatement.expectedAffectedRows = 1; // 库存不足/无记录时整体回滚
+        deductStatement.sql = QStringLiteral(
+            "UPDATE stock_balance "
+            "SET quantity = quantity - :qty, updated_at = NOW(3) "
+            "WHERE product_id = :productId "
+            "  AND warehouse_id = :warehouseId "
+            "  AND quantity >= :qty");
+        deductStatement.parameters.insert("qty", line.quantity);
+        deductStatement.parameters.insert("productId", line.productId);
+        deductStatement.parameters.insert("warehouseId", warehouseId);
+        task.statements.append(deductStatement);
+    }
+
+    // 4.创建写入库存流水记录语句(quantity_delta 为负,表示出库)
+    DatabaseStatement statement_movement;
+    statement_movement.type = StatementType::Command;
+    statement_movement.sql = QStringLiteral(
+        "INSERT INTO stock_movements "
+        "(movement_no, product_id, warehouse_id, movement_type, quantity_delta, "
+        " source_type, source_id, source_line_id, movement_role, operator_id, reason, created_at) "
+        "SELECT CONCAT(:prefix, LPAD(@seq+ROW_NUMBER() OVER(ORDER BY i.id), 6, '0')) AS movement_no, i.product_id, o.warehouse_id, 'outbound', -i.quantity, "
+        "       'outbound', :id, i.id, 'normal', :operatorId, '出库确认', NOW(3) "
+        "FROM outbound_details i "
+        "JOIN outbound_orders o ON o.id = i.order_id "
+        "WHERE o.id = :id");
+    statement_movement.parameters.insert("operatorId", auditContext.operatorId);
+    statement_movement.parameters.insert("id", id);
+    statement_movement.parameters.insert("prefix", prefix);
+    task.statements.append(statement_movement);
+
+    // 5.创建审计日志写入语句
+    DatabaseStatement statement4;
+    statement4.type = StatementType::Command;
+    statement4.expectedAffectedRows = 1; // 如果写入失败直接回滚
+    statement4.sql = QStringLiteral(
+        "INSERT INTO audit_logs "
+        "(operator_id,username,action,target_type,target_id,detail,created_at) "
+        "SELECT :operatorId,u.username,'confirm' ,'outbound',:targetId, "
+        "JSON_OBJECT("
+        "'module','outbound',"
+        "'operatorId',:operatorId,"
+        "'userName',u.username,"
+        "'orderNo',o.order_no,"
+        "'orderId',o.id,"
+        "'action','confirm',"
+        "'fromStatus','draft',"
+        "'toStatus','confirmed',"
+        "'warehouseId',o.warehouse_id,"
+        "'recipient',o.recipient),"
+        "CURRENT_TIMESTAMP(3) "
+        "FROM users u "
+        "JOIN outbound_orders o ON o.id = :targetId "
+        "WHERE u.id = :operatorId");
+    statement4.parameters.insert("operatorId", auditContext.operatorId);
+    statement4.parameters.insert("targetId", id);
+    task.statements.append(statement4);
+
+    // 构造信号发射器处理事务结果
+    SignalEmitter emitter = [this, id, opRequestId, lineCount](const DatabaseResult& result) {
+        // 事务执行失败(含 expectedAffectedRows 未命中导致的回滚)
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("confirmOrder 事务失败: %1 %2, failedStatementIndex=%3, lineCount=%4")
+                           .arg(result.error.message, result.error.databaseText)
+                           .arg(result.failedStatementIndex)
+                           .arg(lineCount));
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
                 false,
                 std::nullopt,
-                AppError::repositoryFailure(QStringLiteral("确认出库失败,订单没有明细行")) });
+                mapDatabaseErrorToAppError(result.error, QStringLiteral("confirmOrder"), result.failedStatementIndex, lineCount) });
             return;
         }
-        const quint32 warehouseId = order.warehouseId;
-
-        // 1.生成流水号: MOV-YYYYMMDD-NNNNNN (日期+当日序号)
-        const QString prefix = QStringLiteral("MOV-%1-").arg(
-            QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd")));
-
-        DatabaseStatement statement_seq; // 获取当前最大序号,movement_no序号每次递增
-        statement_seq.type = StatementType::Command;
-        statement_seq.sql = QStringLiteral(
-            "SET @seq = (SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(movement_no, '-', -1) AS UNSIGNED)), 0) "
-            "FROM stock_movements WHERE movement_no LIKE :prefixPattern)");
-        statement_seq.parameters.insert("prefixPattern", prefix + QStringLiteral("%"));
-
-        // 2.创建更新订单状态语句(条件守卫: 必须是草稿,防止重复确认/确认已取消订单)
-        DatabaseStatement statement1;
-        statement1.type = StatementType::Command;
-        statement1.expectedAffectedRows = 1; // 设置期望,如果更新失败直接回滚
-        statement1.sql = QStringLiteral(
-            "UPDATE outbound_orders "
-            "SET status = 'confirmed', "
-            "    operator_id = :operatorId, "
-            "    confirmed_at = NOW(3) "
-            "WHERE id = :id "
-            "  AND status = 'draft'");
-        statement1.parameters.insert("id", id);
-        statement1.parameters.insert("operatorId", auditContext.operatorId);
-
-        // 3.按行条件扣减库存(逐行独立 UPDATE,每个语句带预期影响行数守卫)
-        //    条件 quantity >= :qty 保证并发/多行场景下库存不会变成负数;
-        //    任一行 affectedRows==0(无库存记录或库存不足)都会使事务回滚(不支持部分出库)
-        DatabaseTask task;
-        task.type = DatabaseTaskType::Transaction;
-        task.requestId = QUuid::createUuid();
-        task.statements.append(statement_seq);
-        task.statements.append(statement1);
-        for (const auto& line : order.lines) {
-            DatabaseStatement deductStatement;
-            deductStatement.type = StatementType::Command;
-            deductStatement.expectedAffectedRows = 1; // 库存不足/无记录时整体回滚
-            deductStatement.sql = QStringLiteral(
-                "UPDATE stock_balance "
-                "SET quantity = quantity - :qty, updated_at = NOW(3) "
-                "WHERE product_id = :productId "
-                "  AND warehouse_id = :warehouseId "
-                "  AND quantity >= :qty");
-            deductStatement.parameters.insert("qty", line.quantity);
-            deductStatement.parameters.insert("productId", line.productId);
-            deductStatement.parameters.insert("warehouseId", warehouseId);
-            task.statements.append(deductStatement);
+        const int expectedSize = 4 + lineCount;
+        if (result.statementResults.size() != expectedSize) {
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("确认出库失败,事务结果数量异常")) });
+            return;
         }
 
-        // 4.创建写入库存流水记录语句(quantity_delta 为负,表示出库)
-        DatabaseStatement statement_movement;
-        statement_movement.type = StatementType::Command;
-        statement_movement.sql = QStringLiteral(
-            "INSERT INTO stock_movements "
-            "(movement_no, product_id, warehouse_id, movement_type, quantity_delta, "
-            " source_type, source_id, source_line_id, movement_role, operator_id, reason, created_at) "
-            "SELECT CONCAT(:prefix, LPAD(@seq+ROW_NUMBER() OVER(ORDER BY i.id), 6, '0')) AS movement_no, i.product_id, o.warehouse_id, 'outbound', -i.quantity, "
-            "       'outbound', :id, i.id, 'normal', :operatorId, '出库确认', NOW(3) "
-            "FROM outbound_details i "
-            "JOIN outbound_orders o ON o.id = i.order_id "
-            "WHERE o.id = :id");
-        statement_movement.parameters.insert("operatorId", auditContext.operatorId);
-        statement_movement.parameters.insert("id", id);
-        statement_movement.parameters.insert("prefix", prefix);
-        task.statements.append(statement_movement);
+        // 校验 statement1: 更新订单状态(成功路径上由 expectedAffectedRows 守卫,必然命中)
+        const auto& result1 = result.statementResults[1];
+        if (result1.affectedRows != 1) {
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("确认出库失败,更新订单状态影响行数异常")) });
+            return;
+        }
 
-        // 5.创建审计日志写入语句
-        DatabaseStatement statement4;
-        statement4.type = StatementType::Command;
-        statement4.expectedAffectedRows = 1; // 如果写入失败直接回滚
-        statement4.sql = QStringLiteral(
-            "INSERT INTO audit_logs "
-            "(operator_id,username,action,target_type,target_id,detail,created_at) "
-            "SELECT :operatorId,u.username,'confirm' ,'outbound',:targetId, "
-            "JSON_OBJECT("
-            "'module','outbound',"
-            "'operatorId',:operatorId,"
-            "'userName',u.username,"
-            "'orderNo',o.order_no,"
-            "'orderId',o.id,"
-            "'action','confirm',"
-            "'fromStatus','draft',"
-            "'toStatus','confirmed',"
-            "'warehouseId',o.warehouse_id,"
-            "'recipient',o.recipient),"
-            "CURRENT_TIMESTAMP(3) "
-            "FROM users u "
-            "JOIN outbound_orders o ON o.id = :targetId "
-            "WHERE u.id = :operatorId");
-        statement4.parameters.insert("operatorId", auditContext.operatorId);
-        statement4.parameters.insert("targetId", id);
-        task.statements.append(statement4);
+        // 校验逐行扣减(语句[2..2+N-1],成功路径上由 expectedAffectedRows 守卫)
+        for (int i = 0; i < lineCount; ++i) {
+            const auto& deductResult = result.statementResults[2 + i];
+            if (deductResult.affectedRows != 1) {
+                emit orderConfirmed(opRequestId, OutboundOperationResult {
+                    false,
+                    std::nullopt,
+                    AppError::repositoryFailure(QStringLiteral("确认出库失败,库存扣减影响行数异常")) });
+                return;
+            }
+        }
 
-        // 提交任务,在回调中校验结果
-        router_.submit(task, ownerPtr.data(), [this, id, ownerPtr, lineCount, callback = std::move(callback)](const DatabaseResult& result) {
-                                                            if (ownerPtr.isNull() || !callback)
-                                                                return;
+        // 校验库存流水(语句[2+N])
+        const auto& movementResult = result.statementResults[2 + lineCount];
+        if (movementResult.affectedRows < 1) {
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("确认出库失败,写入库存流水影响行数异常")) });
+            return;
+        }
 
-                                                            // 事务执行失败(含 expectedAffectedRows 未命中导致的回滚)
-                                                            if (!result.isSucceeded()) {
-                                                                log_.error(QStringLiteral("confirmOrder 事务失败: %1 %2, failedStatementIndex=%3, lineCount=%4")
-                                                                               .arg(result.error.message, result.error.databaseText)
-                                                                               .arg(result.failedStatementIndex)
-                                                                               .arg(lineCount));
-                                                                callback(OutboundOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    mapDatabaseErrorToAppError(result.error, QStringLiteral("confirmOrder"), result.failedStatementIndex, lineCount) });
-                                                                return;
-                                                            }
-                                                            const int expectedSize = 4 + lineCount;
-                                                            if (result.statementResults.size() != expectedSize) {
-                                                                callback(OutboundOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError::repositoryFailure(QStringLiteral("确认出库失败,事务结果数量异常")) });
-                                                                return;
-                                                            }
+        // 校验审计日志(语句[3+N])
+        const auto& auditResult = result.statementResults[3 + lineCount];
+        if (auditResult.affectedRows != 1) {
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("确认出库失败,写入审计日志影响行数异常")) });
+            return;
+        }
 
-                                                            // 校验 statement1: 更新订单状态(成功路径上由 expectedAffectedRows 守卫,必然命中)
-                                                            const auto& result1 = result.statementResults[1];
-                                                            if (result1.affectedRows != 1) {
-                                                                callback(OutboundOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError::repositoryFailure(QStringLiteral("确认出库失败,更新订单状态影响行数异常")) });
-                                                                return;
-                                                            }
-
-                                                            // 校验逐行扣减(语句[2..2+N-1],成功路径上由 expectedAffectedRows 守卫)
-                                                            for (int i = 0; i < lineCount; ++i) {
-                                                                const auto& deductResult = result.statementResults[2 + i];
-                                                                if (deductResult.affectedRows != 1) {
-                                                                    callback(OutboundOperationResult {
-                                                                        false,
-                                                                        std::nullopt,
-                                                                        AppError::repositoryFailure(QStringLiteral("确认出库失败,库存扣减影响行数异常")) });
-                                                                    return;
-                                                                }
-                                                            }
-
-                                                            // 校验库存流水(语句[2+N])
-                                                            const auto& movementResult = result.statementResults[2 + lineCount];
-                                                            if (movementResult.affectedRows < 1) {
-                                                                callback(OutboundOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError::repositoryFailure(QStringLiteral("确认出库失败,写入库存流水影响行数异常")) });
-                                                                return;
-                                                            }
-
-                                                            // 校验审计日志(语句[3+N])
-                                                            const auto& auditResult = result.statementResults[3 + lineCount];
-                                                            if (auditResult.affectedRows != 1) {
-                                                                callback(OutboundOperationResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError::repositoryFailure(QStringLiteral("确认出库失败,写入审计日志影响行数异常")) });
-                                                                return;
-                                                            }
-
-                                                            // 回查出库订单,返回确认后的完整订单
-                                                            findById(id, ownerPtr.data(), [ownerPtr, callback = std::move(callback)](const OutboundOperationResult& opResult) {
-                                                                if (ownerPtr.isNull() || !callback)
-                                                                    return;
-                                                                if (!opResult.success) {
-                                                                    callback(OutboundOperationResult {
-                                                                        false,
-                                                                        std::nullopt,
-                                                                        opResult.error.has_value() ? opResult.error.value() : AppError::repositoryFailure(QStringLiteral("确认出库失败,订单查找失败")) });
-                                                                    return;
-                                                                }
-                                                                if (opResult.error.has_value()) {
-                                                                    callback(OutboundOperationResult {
-                                                                        false,
-                                                                        std::nullopt,
-                                                                        opResult.error.value() });
-                                                                    return;
-                                                                }
-                                                                if (!opResult.order.has_value()) {
-                                                                    callback(OutboundOperationResult {
-                                                                        false,
-                                                                        std::nullopt,
-                                                                        AppError {
-                                                                            AppErrorCategory::Validation,
-                                                                            AppErrorCode::OutboundOrderNotFound,
-                                                                            QStringLiteral("确认出库失败,出库订单不存在") } });
-                                                                    return;
-                                                                }
-                                                                const auto& order = opResult.order.value();
-                                                                if (order.status != OutboundOrderStatus::Confirmed) {
-                                                                    callback(OutboundOperationResult {
-                                                                        false,
-                                                                        std::nullopt,
-                                                                        AppError::repositoryFailure(QStringLiteral("确认出库失败,订单状态异常")) });
-                                                                    return;
-                                                                }
-                                                                callback(OutboundOperationResult {
-                                                                    true,
-                                                                    order,
-                                                                    std::nullopt });
-                                                            });
-                                                        });
-    });
+        // 回查出库订单,返回确认后的完整订单
+        submitFindByIdForConfirm(id, opRequestId);
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
+}
+// 确认订单后的回查:按ID查询订单,校验后发出orderConfirmed
+void MySqlOutboundRepository::submitFindByIdForConfirm(
+    quint32 id,
+    QUuid opRequestId)
+{
+    DatabaseTask task = buildFindByIdTask(id);
+    // 构造信号发射器处理回查结果
+    SignalEmitter emitter = [this, id, opRequestId](const DatabaseResult& result) {
+        // 查询失败
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("确认出库回查数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        std::optional<AppError> mapError;
+        const auto order = mapOrderResult(result, QString::number(id), &mapError);
+        if (mapError.has_value()) {
+            emit orderConfirmed(opRequestId, OutboundOperationResult { false, std::nullopt, mapError });
+            return;
+        }
+        // 回查未返回订单数据
+        if (!order.has_value()) {
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError {
+                    AppErrorCategory::Validation,
+                    AppErrorCode::OutboundOrderNotFound,
+                    QStringLiteral("确认出库失败,出库订单不存在") } });
+            return;
+        }
+        // 回查订单状态校验
+        if (order->status != OutboundOrderStatus::Confirmed) {
+            emit orderConfirmed(opRequestId, OutboundOperationResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("确认出库失败,订单状态异常")) });
+            return;
+        }
+        // 回查成功
+        emit orderConfirmed(opRequestId, OutboundOperationResult {
+            true,
+            std::make_optional<OutboundOrder>(order.value()),
+            std::nullopt });
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 // 将订单头映射为出库订单头详情Dto
 std::optional<OutboundOrderDetailDto> MySqlOutboundRepository::mapOutboundOrderDetailHeader(
@@ -1228,15 +1141,11 @@ std::optional<OutboundOrderDetailLineDto> MySqlOutboundRepository::mapOutboundOr
 // 获取订单详情
 void MySqlOutboundRepository::getOrderDetail(
     quint32 id,
-    QObject* owner,
-    DetailCallback callback)
+    QUuid opRequestId)
 {
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     if (id == 0) {
         log_.warning(QStringLiteral("getOrderDetail 失败: 订单ID无效"));
-        callback(OutboundOrderDetailResult {
+        emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
             false,
             std::nullopt,
             AppError::repositoryFailure(QStringLiteral("获取订单详情失败,订单id无效")) });
@@ -1281,86 +1190,87 @@ FROM outbound_details i JOIN products p ON p.id = i.product_id WHERE i.order_id 
     task.requestId = QUuid::createUuid();
     task.statements.append(statement1);
     task.statements.append(statement2);
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const DatabaseResult& result) {
-                                                        if (ownerPtr.isNull() || !callback)
-                                                            return;
-                                                        if (!result.isSucceeded()) {
-                                                            log_.error(QStringLiteral("getOrderDetail 数据库任务失败: %1 %2")
-                                                                           .arg(result.error.message, result.error.databaseText));
-                                                            callback(OutboundOrderDetailResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                mapDatabaseErrorToAppError(result.error) });
-                                                            return;
-                                                        }
-                                                        if (result.statementResults.size() != 2) {
-                                                            callback(OutboundOrderDetailResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("获取订单详情失败,查询结果异常")) });
-                                                            return;
-                                                        }
-                                                        const auto& headerResult = result.statementResults[0];
-                                                        if (headerResult.rows.isEmpty()) {
-                                                            callback(OutboundOrderDetailResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError {
-                                                                    AppErrorCategory::Database,
-                                                                    AppErrorCode::OutboundOrderNotFound,
-                                                                    QStringLiteral("出库订单不存在") } });
-                                                            return;
-                                                        }
-                                                        if (headerResult.columns.size() != detailHeaderColumns) {
-                                                            callback(OutboundOrderDetailResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("获取订单详情失败,查询结果异常")) });
-                                                            return;
-                                                        }
-                                                        auto detailHeader = mapOutboundOrderDetailHeader(headerResult.columns, headerResult.rows[0]);
-                                                        if (!detailHeader.has_value()) {
-                                                            callback(OutboundOrderDetailResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("获取订单详情失败,订单头映射异常")) });
-                                                            return;
-                                                        }
-                                                        const auto& lineResult = result.statementResults[1];
-                                                        if (lineResult.rows.isEmpty() || lineResult.columns.size() != detailLineColumns) {
-                                                            callback(OutboundOrderDetailResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError::repositoryFailure(QStringLiteral("获取订单详情失败,订单详情行查询异常")) });
-                                                            return;
-                                                        }
-                                                        for (const auto& row : lineResult.rows) {
-                                                            const auto detailLine = mapOutboundOrderDetailLine(lineResult.columns, row);
-                                                            if (!detailLine.has_value()) {
-                                                                callback(OutboundOrderDetailResult {
-                                                                    false,
-                                                                    std::nullopt,
-                                                                    AppError::repositoryFailure(QStringLiteral("获取订单详情失败,订单详情行映射异常")) });
-                                                                return;
-                                                            }
-                                                            detailHeader->detailLines.append(detailLine.value());
-                                                            detailHeader->totalQuantity += detailLine->quantity;
-                                                            detailHeader->totalAmount += detailLine->subtotal;
-                                                        }
-                                                        if (detailHeader->detailLines.isEmpty()) {
-                                                            callback(OutboundOrderDetailResult {
-                                                                false,
-                                                                std::nullopt,
-                                                                AppError {
-                                                                    AppErrorCategory::Validation,
-                                                                    AppErrorCode::InvalidOutboundOrder,
-                                                                    QStringLiteral("出库订单明细为空，订单数据异常") } });
-                                                            return;
-                                                        }
-                                                        detailHeader->lineCount = detailHeader->detailLines.size();
-                                                        callback(OutboundOrderDetailResult {
-                                                            true,
-                                                            detailHeader.value(),
-                                                            std::nullopt });
-                                                    });
+    // 构造信号发射器处理查询结果
+    SignalEmitter emitter = [this, opRequestId](const DatabaseResult& result) {
+        if (!result.isSucceeded()) {
+            log_.error(QStringLiteral("getOrderDetail 数据库任务失败: %1 %2")
+                           .arg(result.error.message, result.error.databaseText));
+            emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
+                false,
+                std::nullopt,
+                mapDatabaseErrorToAppError(result.error) });
+            return;
+        }
+        if (result.statementResults.size() != 2) {
+            emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("获取订单详情失败,查询结果异常")) });
+            return;
+        }
+        const auto& headerResult = result.statementResults[0];
+        if (headerResult.rows.isEmpty()) {
+            emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
+                false,
+                std::nullopt,
+                AppError {
+                    AppErrorCategory::Database,
+                    AppErrorCode::OutboundOrderNotFound,
+                    QStringLiteral("出库订单不存在") } });
+            return;
+        }
+        if (headerResult.columns.size() != detailHeaderColumns) {
+            emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("获取订单详情失败,查询结果异常")) });
+            return;
+        }
+        auto detailHeader = mapOutboundOrderDetailHeader(headerResult.columns, headerResult.rows[0]);
+        if (!detailHeader.has_value()) {
+            emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("获取订单详情失败,订单头映射异常")) });
+            return;
+        }
+        const auto& lineResult = result.statementResults[1];
+        if (lineResult.rows.isEmpty() || lineResult.columns.size() != detailLineColumns) {
+            emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
+                false,
+                std::nullopt,
+                AppError::repositoryFailure(QStringLiteral("获取订单详情失败,订单详情行查询异常")) });
+            return;
+        }
+        for (const auto& row : lineResult.rows) {
+            const auto detailLine = mapOutboundOrderDetailLine(lineResult.columns, row);
+            if (!detailLine.has_value()) {
+                emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
+                    false,
+                    std::nullopt,
+                    AppError::repositoryFailure(QStringLiteral("获取订单详情失败,订单详情行映射异常")) });
+                return;
+            }
+            detailHeader->detailLines.append(detailLine.value());
+            detailHeader->totalQuantity += detailLine->quantity;
+            detailHeader->totalAmount += detailLine->subtotal;
+        }
+        if (detailHeader->detailLines.isEmpty()) {
+            emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
+                false,
+                std::nullopt,
+                AppError {
+                    AppErrorCategory::Validation,
+                    AppErrorCode::InvalidOutboundOrder,
+                    QStringLiteral("出库订单明细为空，订单数据异常") } });
+            return;
+        }
+        detailHeader->lineCount = detailHeader->detailLines.size();
+        emit orderDetailLoaded(opRequestId, OutboundOrderDetailResult {
+            true,
+            detailHeader.value(),
+            std::nullopt });
+    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }

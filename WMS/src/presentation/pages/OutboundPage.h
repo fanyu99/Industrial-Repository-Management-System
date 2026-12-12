@@ -12,6 +12,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTableView>
+#include <QUuid>
 #include <QWidget>
 namespace Ui {
 class OutboundPage;
@@ -59,8 +60,19 @@ public slots:
     void onClearSearchClicked(); // 清除所有条件
     void onViewDetailClicked(); // 查看详情
 
+private slots:
+    void onOrdersListed(QUuid opRequestId, const OutboundPageResult& result); // 订单分页结果
+    void onDraftCreated(QUuid opRequestId, const OutboundOperationResult& result); // 创建草稿结果
+    void onOrderConfirmed(QUuid opRequestId, const OutboundOperationResult& result); // 确认订单结果
+    void onOrderDetailLoaded(QUuid opRequestId, const OutboundOrderDetailResult& result); // 订单详情结果
+
 private:
     Ui::OutboundPage* ui{nullptr};
+    void connectOutboundServiceSignals(); // 连接出库服务的结果信号
+    QUuid ordersListedOpRequestId_; // 列表请求的最新操作请求ID
+    QUuid draftCreatedOpRequestId_; // 创建请求的最新操作请求ID
+    QUuid orderConfirmedOpRequestId_; // 确认请求的最新操作请求ID
+    QUuid orderDetailLoadedOpRequestId_; // 详情请求的最新操作请求ID
     // 搜索功能
     QLineEdit* keywordEdit_; // 搜索关键词输入框
     QComboBox* statusCombo_; // 订单状态下拉框
@@ -68,9 +80,6 @@ private:
     QPushButton* searchBtn; // 搜索按钮
     QPushButton* clearSearchBtn; // 清除所有条件按钮
 
-    quint64 listRequestSeq_ { 0 }; // 列表请求序列号
-    quint64 detailRequestSeq_ { 0 }; // 详情请求序列号
-                                     //
     QPushButton* createBtn; // 创建草稿按钮
     QPushButton* confirmBtn; // 确认按钮
     QPushButton* reloadBtn; // 重新加载按钮

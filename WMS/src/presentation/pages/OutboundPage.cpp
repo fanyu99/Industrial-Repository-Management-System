@@ -27,6 +27,9 @@ void OutboundPage::init(OutboundService* outboundService,
     masterDataService_ = masterDataService;
     tableModel_ = tableModel;
 
+    // 连接出库服务的结果信号
+    connectOutboundServiceSignals();
+
     ui->setupUi(this);
     if (!outboundService_ || !masterDataService_ || !productService_ || !tableModel_) {
         showErrorMessage(QStringLiteral("出库订单页初始化失败,相关服务/模型异常"));
@@ -119,6 +122,9 @@ OutboundPage::OutboundPage(OutboundService* outboundService, ProductService* pro
     , masterDataService_(masterDataService)
     , tableModel_(tableModel)
 {
+    // 连接出库服务的结果信号
+    connectOutboundServiceSignals();
+
     ui->setupUi(this);
     if (!outboundService_ || !masterDataService_ || !productService_ || !tableModel_) {
         showErrorMessage(QStringLiteral("出库订单页初始化失败,相关服务/模型异常"));
@@ -201,6 +207,20 @@ OutboundPage::~OutboundPage()
 {
     delete ui;
 }
+// 连接出库服务的结果信号
+void OutboundPage::connectOutboundServiceSignals()
+{
+    if (!outboundService_)
+        return;
+    connect(outboundService_, &OutboundService::ordersListed, this,
+        &OutboundPage::onOrdersListed, Qt::UniqueConnection);
+    connect(outboundService_, &OutboundService::draftCreated, this,
+        &OutboundPage::onDraftCreated, Qt::UniqueConnection);
+    connect(outboundService_, &OutboundService::orderConfirmed, this,
+        &OutboundPage::onOrderConfirmed, Qt::UniqueConnection);
+    connect(outboundService_, &OutboundService::orderDetailLoaded, this,
+        &OutboundPage::onOrderDetailLoaded, Qt::UniqueConnection);
+}
 // 设置当前用户
 void OutboundPage::setCurrentUser(const AuthenticatedUser& user)
 {
@@ -281,8 +301,8 @@ void OutboundPage::setPageState(OutboundPageState state)
 // 重新加载当前页面(最新请求为准)
 void OutboundPage::reloadCurrentPage()
 {
-    // 请求+1
-    const auto requestSeq = ++listRequestSeq_;
+    const QUuid opRequestId =
+        (ordersListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
     // 校验
     if (!outboundService_) {
         setPageState(OutboundPageState::Error);
@@ -296,30 +316,33 @@ void OutboundPage::reloadCurrentPage()
     }
     // 设置状态
     setPageState(OutboundPageState::Loading);
-    outboundService_->listOrders(currentFilter_, currentRequest_, this, [this, requestSeq](const OutboundPageResult& result) {
-        if (requestSeq != listRequestSeq_) // 以最新请求为准
-            return;
-        // 校验
-        if (!result.success) {
-            setPageState(OutboundPageState::Error);
-            if (result.error.has_value())
-                showOperationError(result.error.value());
-            else
-                showErrorMessage(QStringLiteral("未知错误"));
+    outboundService_->listOrders(currentFilter_, currentRequest_, opRequestId);
+}
+// 订单分页结果
+void OutboundPage::onOrdersListed(QUuid opRequestId, const OutboundPageResult& result)
+{
+    if (opRequestId != ordersListedOpRequestId_) // 以最新请求为准
+        return;
+    // 校验
+    if (!result.success) {
+        setPageState(OutboundPageState::Error);
+        if (result.error.has_value())
+            showOperationError(result.error.value());
+        else
+            showErrorMessage(QStringLiteral("未知错误"));
 
-            return;
-        }
+        return;
+    }
 
-        // 设置页面
-        tableModel_->setPage(result.page);
-        if (result.page.items.isEmpty()) {
-            setPageState(OutboundPageState::Empty);
-            pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
-            return;
-        }
-        setPageState(OutboundPageState::Ready);
+    // 设置页面
+    tableModel_->setPage(result.page);
+    if (result.page.items.isEmpty()) {
+        setPageState(OutboundPageState::Empty);
         pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
-    });
+        return;
+    }
+    setPageState(OutboundPageState::Ready);
+    pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
 }
 // 获取选中的订单
 std::optional<OutboundOrderListItemDto> OutboundPage::selectedOutboundDto() const
@@ -462,19 +485,26 @@ void OutboundPage::onCreateClicked()
     }
     const CreateOutboundOrderRequest request = dialog.createRequest(); // 获取创建订单请求
     setPageState(OutboundPageState::Loading); // 设置加载
-    outboundService_->createDraft(request, this, [this](const OutboundOperationResult& result) {
-        if (!result.success) {
-            setPageState(OutboundPageState::Error);
-            if (result.error.has_value()) {
-                showOperationError(result.error.value());
-            } else {
-                showErrorMessage(QStringLiteral("创建订单失败,未知错误"));
-            }
-            return;
+    const QUuid opRequestId =
+        (draftCreatedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
+    outboundService_->createDraft(request, opRequestId);
+}
+// 创建草稿结果
+void OutboundPage::onDraftCreated(QUuid opRequestId, const OutboundOperationResult& result)
+{
+    if (opRequestId != draftCreatedOpRequestId_)
+        return;
+    if (!result.success) {
+        setPageState(OutboundPageState::Error);
+        if (result.error.has_value()) {
+            showOperationError(result.error.value());
+        } else {
+            showErrorMessage(QStringLiteral("创建订单失败,未知错误"));
         }
-        showInformationMessage(QStringLiteral("创建出库订单成功"));
-        reloadCurrentPage();
-    });
+        return;
+    }
+    showInformationMessage(QStringLiteral("创建出库订单成功"));
+    reloadCurrentPage();
 }
 // 确认订单
 void OutboundPage::onConfirmClicked()
@@ -514,18 +544,25 @@ void OutboundPage::onConfirmClicked()
         return;
     setPageState(OutboundPageState::Loading); // 设置加载状态,防止重复点击
     // 确认订单
-    outboundService_->confirmOrder(orderDto.value().id, this, [this](const OutboundOperationResult& result) {
-        if (!result.success) {
-            setPageState(OutboundPageState::Error);
-            if (result.error.has_value())
-                showOperationError(result.error.value());
-            else
-                showErrorMessage(QStringLiteral("未知错误"));
-            return;
-        }
-        showInformationMessage(QStringLiteral("确认成功"));
-        reloadCurrentPage();
-    });
+    const QUuid opRequestId =
+        (orderConfirmedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
+    outboundService_->confirmOrder(orderDto.value().id, opRequestId);
+}
+// 确认订单结果
+void OutboundPage::onOrderConfirmed(QUuid opRequestId, const OutboundOperationResult& result)
+{
+    if (opRequestId != orderConfirmedOpRequestId_)
+        return;
+    if (!result.success) {
+        setPageState(OutboundPageState::Error);
+        if (result.error.has_value())
+            showOperationError(result.error.value());
+        else
+            showErrorMessage(QStringLiteral("未知错误"));
+        return;
+    }
+    showInformationMessage(QStringLiteral("确认成功"));
+    reloadCurrentPage();
 }
 // 重新加载
 void OutboundPage::onReloadClicked()
@@ -664,25 +701,29 @@ void OutboundPage::onViewDetailClicked()
     }
     if (currentPageState_ != OutboundPageState::Ready)
         return;
-    const quint64 requestSeq = ++detailRequestSeq_;
-    outboundService_->getOrderDetail(orderDto.value().id, this, [this, requestSeq](const OutboundOrderDetailResult& result) {
-        if (detailRequestSeq_ != requestSeq)
-            return;
-        if (!result.success) {
-            showErrorMessage(QStringLiteral("查询订单详情失败: %1").arg(result.error.has_value() ? result.error.value().errorMessage : QStringLiteral("未知错误")));
-            return;
-        }
-        if (result.error.has_value()) {
-            showErrorMessage(QStringLiteral("查询订单详情失败: %1").arg(result.error.value().errorMessage));
-            return;
-        }
-        if (!result.orderDetail.has_value()) {
-            showErrorMessage(QStringLiteral("查询订单详情失败: 未返回订单详情"));
-            return;
-        }
-        const auto& orderDetail = result.orderDetail.value();
-        OutboundOrderDetailDialog* dialog = new OutboundOrderDetailDialog(orderDetail, this);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->open();
-    });
+    const QUuid opRequestId =
+        (orderDetailLoadedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
+    outboundService_->getOrderDetail(orderDto.value().id, opRequestId);
+}
+// 订单详情结果
+void OutboundPage::onOrderDetailLoaded(QUuid opRequestId, const OutboundOrderDetailResult& result)
+{
+    if (opRequestId != orderDetailLoadedOpRequestId_)
+        return;
+    if (!result.success) {
+        showErrorMessage(QStringLiteral("查询订单详情失败: %1").arg(result.error.has_value() ? result.error.value().errorMessage : QStringLiteral("未知错误")));
+        return;
+    }
+    if (result.error.has_value()) {
+        showErrorMessage(QStringLiteral("查询订单详情失败: %1").arg(result.error.value().errorMessage));
+        return;
+    }
+    if (!result.orderDetail.has_value()) {
+        showErrorMessage(QStringLiteral("查询订单详情失败: 未返回订单详情"));
+        return;
+    }
+    const auto& orderDetail = result.orderDetail.value();
+    OutboundOrderDetailDialog* dialog = new OutboundOrderDetailDialog(orderDetail, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
 }
