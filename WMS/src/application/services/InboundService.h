@@ -8,6 +8,7 @@
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <QUuid>
 #include <memory>
 #include <QString>
 // 创建入库订单请求转换为入库订单结果
@@ -24,16 +25,13 @@ public:
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~InboundService() = default;
-    using OperateCallback = IInboundRepository::OperateCallback;
-    using PageCallback = IInboundRepository::PageCallback;
-    using DetailCallback = IInboundRepository::DetailCallback;
     // 是否认证
     [[nodiscard]] bool isAuthenticated() const override;
     // 设置当前用户
     void setCurrentUser(const AuthenticatedUser& user);
     // 清除当前用户
     void clearCurrentUser() override;
-    
+
     // 获取当前的用户
     std::optional<AuthenticatedUser> currentUser() const noexcept override;
     // 构建审计上下文
@@ -57,24 +55,39 @@ public:
     void listOrders(
         const InboundOrderFilter& filter,
         const PageRequest& request,
-        QObject* owner,
-        PageCallback callback);
+        QUuid opRequestId);
     // 创建草稿订单
     void createDraft(
         const CreateInboundOrderRequest& request,
-        QObject* owner,
-        OperateCallback callback);
+        QUuid opRequestId);
     // 确认订单
     void confirmOrder(
         quint32 id,
-        QObject* owner,
-        OperateCallback callback);
+        QUuid opRequestId);
     // 获取订单详情
     void getOrderDetail(
         quint32 id,
-        QObject* owner,
-        DetailCallback callback);
-    
+        QUuid opRequestId);
+
+signals:
+    // 分页查询订单结果
+    void ordersListed(QUuid opRequestId, const InboundPageResult& result);
+    // 创建草稿订单结果
+    void draftCreated(QUuid opRequestId, const InboundOperationResult& result);
+    // 确认订单结果
+    void orderConfirmed(QUuid opRequestId, const InboundOperationResult& result);
+    // 订单详情查询结果
+    void orderDetailLoaded(QUuid opRequestId, const InboundOrderDetailResult& result);
+
+private slots:
+    // 仓库分页查询结果,做错误包装后发出ordersListed
+    void onRepoOrdersListed(QUuid opRequestId, const InboundPageResult& result);
+    // 仓库创建草稿结果,做二次校验后发出draftCreated
+    void onRepoDraftCreated(QUuid opRequestId, const InboundOperationResult& result);
+    // 仓库确认订单结果,做二次校验后发出orderConfirmed
+    void onRepoOrderConfirmed(QUuid opRequestId, const InboundOperationResult& result);
+    // 仓库订单详情结果,做二次校验后发出orderDetailLoaded
+    void onRepoOrderDetailLoaded(QUuid opRequestId, const InboundOrderDetailResult& result);
 
 private:
     RequestToOrderResult requestToOrder(const CreateInboundOrderRequest& request) const noexcept;

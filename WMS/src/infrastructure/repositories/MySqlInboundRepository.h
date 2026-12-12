@@ -9,48 +9,44 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QUuid>
 #include <QVariantList>
 class MySqlInboundRepository : public IInboundRepository {
+    Q_OBJECT
 public:
     static int headerColumns;
     static int linesColumns;
     static int detailHeaderColumns;
     static int detailLineColumns;
     explicit MySqlInboundRepository(Router& router);
-    ~MySqlInboundRepository() = default;
+    ~MySqlInboundRepository() override = default;
     // 创建草稿订单
     void createDraft(
         const InboundOrder& order,
         const AuditContext& auditContext,
-        QObject* owner,
-        OperateCallback callback) override;
+        QUuid opRequestId) override;
     // 根据id查询订单
     void findById(
         quint32 id,
-        QObject* owner,
-        OperateCallback callback) override;
+        QUuid opRequestId) override;
     // 根据编号查询订单
     void findByOrderNo(
         const QString& orderNo,
-        QObject* owner,
-        OperateCallback callback) override;
+        QUuid opRequestId) override;
     // 分页查询订单
     void listOrders(
         const InboundOrderFilter& filter,
         const PageRequest& request,
-        QObject* owner,
-        PageCallback callback) override;
+        QUuid opRequestId) override;
     // 确认订单
     void confirmOrder(
         quint32 id,
         const AuditContext& auditContext,
-        QObject* owner,
-        OperateCallback callback) override;
+        QUuid opRequestId) override;
     // 获取订单详情
     void getOrderDetail(
         quint32 id,
-        QObject* owner,
-        DetailCallback callback) override;
+        QUuid opRequestId) override;
     // 将数据库错误映射为应用错误
     // operationContext: 操作上下文标识(如"createDraft"、"confirmOrder"),为空时仅按错误码映射
     // failedStatementIndex: 失败语句在事务中的索引,<0时忽略精确映射
@@ -76,6 +72,16 @@ public:
         const QStringList& columns,
         const QVariantList& row);
 private:
+    // 创建草稿订单后的回查:按订单号查询订单,校验后发出draftCreated
+    void submitFindByOrderNoForCreate(const QString& orderNo, QUuid opRequestId);
+    // 确认订单后的回查:按ID查询订单,校验后发出orderConfirmed
+    void submitFindByIdForConfirm(quint32 id, QUuid opRequestId, qint64 affectedRows);
+    // 将订单查询结果(header+lines)映射为InboundOrder
+    // 返回std::nullopt时,若errorOut有值表示映射失败,否则表示查询成功但无数据
+    std::optional<InboundOrder> mapOrderResult(
+        const DatabaseResult& result,
+        const QString& idLabel,
+        std::optional<AppError>* errorOut) const;
     Router& router_;
     LogContext log_ { Logger::instance(), QStringLiteral("MySqlInboundRepository") }; // 日志上下文
 };
