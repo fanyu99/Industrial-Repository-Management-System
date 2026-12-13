@@ -72,6 +72,8 @@ private:
     Ui::InventoryPage* ui { nullptr };
 
     void connectInventoryServiceSignals(); // 连接库存服务的结果信号
+    void goToPage(int page);
+    void fetchCurrentWindow();
     QUuid balancesListedOpRequestId_; // 余额查询的最新操作请求ID
     QUuid movementsListedOpRequestId_; // 流水查询的最新操作请求ID
     InventoryMovementQuery pendingMovementQuery_; // 流水查询参数(结果到达时构建弹窗用)

@@ -22,7 +22,7 @@ int AuditLogTableModel::rowCount(const QModelIndex &parent) const
 {
     if (parent.isValid())
         return 0;
-    return page_.items.size();
+    return cache_.currentRowCount();
 }
 
 int AuditLogTableModel::columnCount(const QModelIndex &parent) const
@@ -36,9 +36,10 @@ QVariant AuditLogTableModel::data(const QModelIndex &index, int role) const
 {
     if (!index.isValid())
         return {};
-    if (index.row() < 0 || index.row() >= page_.items.size())
+    const AuditLogListItemDto *itemPtr = cache_.itemPtrAt(index.row());
+    if (!itemPtr)
         return {};
-    const AuditLogListItemDto &item = page_.items[index.row()];
+    const AuditLogListItemDto &item = *itemPtr;
     if (role == Qt::DisplayRole || role == Qt::EditRole) {
         switch (static_cast<Column>(index.column())) {
         case Column::ActionColumn:
@@ -90,55 +91,69 @@ QVariant AuditLogTableModel::headerData(int section, Qt::Orientation orientation
 void AuditLogTableModel::clear()
 {
     beginResetModel();
-    this->page_ = {};
+    cache_.clear();
     endResetModel();
 }
 
 void AuditLogTableModel::setPage(const PageResult<AuditLogListItemDto> &page)
 {
     beginResetModel();
-    this->page_ = page;
+    cache_.setSinglePage(page);
     endResetModel();
+}
+void AuditLogTableModel::setWindow(const PageResult<AuditLogListItemDto> &windowPage, int targetPage, int displayPageSize)
+{
+    beginResetModel();
+    cache_.setWindow(windowPage, targetPage, displayPageSize);
+    endResetModel();
+}
+bool AuditLogTableModel::switchToPage(int targetPage)
+{
+    if (!cache_.canSwitchTo(targetPage))
+        return false;
+    beginResetModel();
+    cache_.switchToPage(targetPage);
+    endResetModel();
+    return true;
+}
+void AuditLogTableModel::invalidateCache() noexcept
+{
+    cache_.invalidate();
 }
 
 AuditLogListItemDto AuditLogTableModel::itemAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size()) {
-        return page_.items[row];
-    }
-    return {};
+    return cache_.itemAt(row);
 }
 
 quint64 AuditLogTableModel::IdAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size()) {
-        return page_.items[row].id;
-    }
+    if (const AuditLogListItemDto *item = cache_.itemPtrAt(row))
+        return item->id;
     return 0;
 }
 
 quint32 AuditLogTableModel::OperatorIdAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size()) {
-        return page_.items[row].operatorId;
-    }
+    if (const AuditLogListItemDto *item = cache_.itemPtrAt(row))
+        return item->operatorId;
     return 0;
 }
 
 int AuditLogTableModel::total() const noexcept
 {
-    return page_.total;
+    return cache_.total();
 }
 
 int AuditLogTableModel::page() const noexcept
 {
-    return page_.page;
+    return cache_.page();
 }
 int AuditLogTableModel::pageSize() const noexcept
 {
-    return page_.pageSize;
+    return cache_.pageSize();
 }
 int AuditLogTableModel::totalPages() const noexcept
 {
-    return page_.totalPages();
+    return cache_.totalPages();
 }

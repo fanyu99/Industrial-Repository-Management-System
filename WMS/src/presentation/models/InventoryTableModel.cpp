@@ -25,7 +25,7 @@ int InventoryTableModel::rowCount(const QModelIndex& parent) const
 {
     if (parent.isValid())
         return 0;
-    return page_.items.size();
+    return cache_.currentRowCount();
 }
 
 // 返回列数
@@ -41,9 +41,10 @@ QVariant InventoryTableModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid())
         return {};
-    if (index.row() < 0 || index.row() >= page_.items.size())
+    const InventoryBalanceListItemDto* itemPtr = cache_.itemPtrAt(index.row());
+    if (!itemPtr)
         return {};
-    const InventoryBalanceListItemDto& item = page_.items[index.row()];
+    const InventoryBalanceListItemDto& item = *itemPtr;
     if (index.column() == 0) {
         bool isLow = item.safetyStock >= item.currentInventory;
         if (role == Qt::DecorationRole) {
@@ -111,7 +112,7 @@ QVariant InventoryTableModel::headerData(int section, Qt::Orientation orientatio
 void InventoryTableModel::clear()
 {
     beginResetModel();
-    this->page_ = {};
+    cache_.clear();
     endResetModel();
 }
 
@@ -119,57 +120,71 @@ void InventoryTableModel::clear()
 void InventoryTableModel::setPage(const PageResult<InventoryBalanceListItemDto>& page)
 {
     beginResetModel();
-    this->page_ = page;
+    cache_.setSinglePage(page);
     endResetModel();
+}
+void InventoryTableModel::setWindow(const PageResult<InventoryBalanceListItemDto>& windowPage, int targetPage, int displayPageSize)
+{
+    beginResetModel();
+    cache_.setWindow(windowPage, targetPage, displayPageSize);
+    endResetModel();
+}
+bool InventoryTableModel::switchToPage(int targetPage)
+{
+    if (!cache_.canSwitchTo(targetPage))
+        return false;
+    beginResetModel();
+    cache_.switchToPage(targetPage);
+    endResetModel();
+    return true;
+}
+void InventoryTableModel::invalidateCache() noexcept
+{
+    cache_.invalidate();
 }
 
 // 获取指定行的库存余额信息
 InventoryBalanceListItemDto InventoryTableModel::itemAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size()) {
-        return page_.items[row];
-    }
-    return {};
+    return cache_.itemAt(row);
 }
 
 // 获取对应行的产品ID
 quint32 InventoryTableModel::productIdAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size()) {
-        return page_.items[row].productId;
-    }
+    if (const InventoryBalanceListItemDto* item = cache_.itemPtrAt(row))
+        return item->productId;
     return 0;
 }
 
 // 获取对应行的仓库ID
 quint32 InventoryTableModel::warehouseIdAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size()) {
-        return page_.items[row].warehouseId;
-    }
+    if (const InventoryBalanceListItemDto* item = cache_.itemPtrAt(row))
+        return item->warehouseId;
     return 0;
 }
 
 // 获取总数
 int InventoryTableModel::total() const noexcept
 {
-    return page_.total;
+    return cache_.total();
 }
 
 // 获取当前页码
 int InventoryTableModel::page() const noexcept
 {
-    return page_.page;
+    return cache_.page();
 }
 
 // 获取每页大小
 int InventoryTableModel::pageSize() const noexcept
 {
-    return page_.pageSize;
+    return cache_.pageSize();
 }
 
 // 获取总页数
 int InventoryTableModel::totalPages() const noexcept
 {
-    return page_.totalPages();
+    return cache_.totalPages();
 }

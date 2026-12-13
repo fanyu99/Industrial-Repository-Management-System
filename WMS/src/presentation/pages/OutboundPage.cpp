@@ -105,9 +105,8 @@ void OutboundPage::init(OutboundService* outboundService,
     }
     // 转页后重新加载页面
     connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-        currentRequest_.page = page;
-        reloadCurrentPage();
-    }); // 翻页,重新加载页面
+        goToPage(page);
+    }); // 翻页(优先命中窗口缓存)
 
     loadWarehouseSearchOptions();
     reloadCurrentPage();
@@ -194,9 +193,8 @@ OutboundPage::OutboundPage(OutboundService* outboundService, ProductService* pro
     }
     // 转页后重新加载页面
     connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-        currentRequest_.page = page;
-        reloadCurrentPage();
-    }); // 翻页,重新加载页面
+        goToPage(page);
+    }); // 翻页(优先命中窗口缓存)
 
     loadWarehouseSearchOptions();
     reloadCurrentPage();
@@ -237,6 +235,8 @@ void OutboundPage::clearCurrentUser()
     this->masterDataService_->clearCurrentUser();
     this->productService_->clearCurrentUser();
     currentUser_ = std::nullopt;
+    if (tableModel_)
+        tableModel_->clear();
     updateActions();
 }
 
@@ -299,11 +299,27 @@ void OutboundPage::setPageState(OutboundPageState state)
     updateActions(); // 更新按钮状态
 }
 // 重新加载当前页面(最新请求为准)
+void OutboundPage::goToPage(int page)
+{
+    currentRequest_.page = qMax(1, page);
+    if (tableModel_ && tableModel_->switchToPage(currentRequest_.page)) {
+        setPageState(tableModel_->rowCount() == 0 ? OutboundPageState::Empty : OutboundPageState::Ready);
+        if (pageNavigator_)
+            pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
+        return;
+    }
+    fetchCurrentWindow();
+}
 void OutboundPage::reloadCurrentPage()
+{
+    if (tableModel_)
+        tableModel_->invalidateCache();
+    fetchCurrentWindow();
+}
+void OutboundPage::fetchCurrentWindow()
 {
     const QUuid opRequestId =
         (ordersListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
-    // 校验
     if (!outboundService_) {
         setPageState(OutboundPageState::Error);
         showErrorMessage(QStringLiteral("出库服务不可用"));
@@ -314,9 +330,9 @@ void OutboundPage::reloadCurrentPage()
         showErrorMessage(QStringLiteral("表格模型不可用"));
         return;
     }
-    // 设置状态
     setPageState(OutboundPageState::Loading);
-    outboundService_->listOrders(currentFilter_, currentRequest_, opRequestId);
+    const PageRequest blockRequest = PagedWindowCache<OutboundOrderListItemDto>::makeBlockRequest(currentRequest_.page, currentRequest_.pageSize);
+    outboundService_->listOrders(currentFilter_, blockRequest, opRequestId);
 }
 // 订单分页结果
 void OutboundPage::onOrdersListed(QUuid opRequestId, const OutboundPageResult& result)
@@ -335,8 +351,8 @@ void OutboundPage::onOrdersListed(QUuid opRequestId, const OutboundPageResult& r
     }
 
     // 设置页面
-    tableModel_->setPage(result.page);
-    if (result.page.items.isEmpty()) {
+    tableModel_->setWindow(result.page, currentRequest_.page, currentRequest_.pageSize);
+    if (tableModel_->rowCount() == 0) {
         setPageState(OutboundPageState::Empty);
         pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
         return;

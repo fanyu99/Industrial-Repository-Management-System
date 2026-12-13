@@ -88,8 +88,7 @@ void InventoryPage::init(InventoryService* inventoryService,
     }
 
     connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-        currentRequest_.page = page;
-        reloadCurrentPage();
+        goToPage(page);
     });
 
     // 加载数据
@@ -176,8 +175,7 @@ InventoryPage::InventoryPage(InventoryService* inventoryService,
     }
 
     connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-        currentRequest_.page = page;
-        reloadCurrentPage();
+        goToPage(page);
     });
 
     // 加载数据
@@ -283,15 +281,33 @@ void InventoryPage::clearCurrentUser()
     if (masterDataService_)
         masterDataService_->clearCurrentUser();
     currentUser_ = std::nullopt;
+    if (tableModel_)
+        tableModel_->clear();
     updateActions();
 }
 
 // 重新加载当前页面(最新请求为准)
+void InventoryPage::goToPage(int page)
+{
+    currentRequest_.page = qMax(1, page);
+    if (tableModel_ && tableModel_->switchToPage(currentRequest_.page)) {
+        setPageState(tableModel_->rowCount() == 0 ? InventoryPageState::Empty : InventoryPageState::Ready);
+        if (pageNavigator_)
+            pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
+        return;
+    }
+    fetchCurrentWindow();
+}
 void InventoryPage::reloadCurrentPage()
+{
+    if (tableModel_)
+        tableModel_->invalidateCache();
+    fetchCurrentWindow();
+}
+void InventoryPage::fetchCurrentWindow()
 {
     const QUuid opRequestId =
         (balancesListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
-
     if (!inventoryService_) {
         setPageState(InventoryPageState::Error);
         showErrorMessage(QStringLiteral("库存服务不可用"));
@@ -302,9 +318,9 @@ void InventoryPage::reloadCurrentPage()
         showErrorMessage(QStringLiteral("表格模型不可用"));
         return;
     }
-
     setPageState(InventoryPageState::Loading);
-    inventoryService_->listBalances(currentFilter_, currentRequest_, opRequestId);
+    const PageRequest blockRequest = PagedWindowCache<InventoryBalanceListItemDto>::makeBlockRequest(currentRequest_.page, currentRequest_.pageSize);
+    inventoryService_->listBalances(currentFilter_, blockRequest, opRequestId);
 }
 // 库存余额分页结果
 void InventoryPage::onBalancesListed(QUuid opRequestId, const BalancePageResult& result)
@@ -321,8 +337,8 @@ void InventoryPage::onBalancesListed(QUuid opRequestId, const BalancePageResult&
         return;
     }
 
-    tableModel_->setPage(result.page);
-    if (result.page.items.isEmpty()) {
+    tableModel_->setWindow(result.page, currentRequest_.page, currentRequest_.pageSize);
+    if (tableModel_->rowCount() == 0) {
         setPageState(InventoryPageState::Empty);
         pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
         return;

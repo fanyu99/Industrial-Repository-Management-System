@@ -8,7 +8,7 @@ int ProductTableModel::rowCount(const QModelIndex& parent) const
 {
     if (parent.isValid())
         return 0;
-    return page_.items.size();
+    return cache_.currentRowCount();
 }
 
 // 返回列数
@@ -23,9 +23,10 @@ QVariant ProductTableModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid())
         return {};
-    if (index.row() < 0 || index.row() >= page_.items.size())
+    const ProductListItemDto* productPtr = cache_.itemPtrAt(index.row());
+    if (!productPtr)
         return {};
-    const ProductListItemDto& product = page_.items[index.row()];
+    const ProductListItemDto& product = *productPtr;
     if (role == Qt::DisplayRole || role == Qt::EditRole) {
         switch (static_cast<Column>(index.column())) {
         case Column::CodeColumn:
@@ -77,49 +78,64 @@ QVariant ProductTableModel::headerData(int section, Qt::Orientation orientation,
 void ProductTableModel::clear()
 {
     beginResetModel();
-    this->page_ = {};
+    cache_.clear();
     endResetModel();
 }
 // 设置该页展示的产品
 void ProductTableModel::setPage(const PageResult<ProductListItemDto>& page)
 {
     beginResetModel();
-    this->page_ = page;
+    cache_.setSinglePage(page);
     endResetModel();
+}
+void ProductTableModel::setWindow(const PageResult<ProductListItemDto>& windowPage, int targetPage, int displayPageSize)
+{
+    beginResetModel();
+    cache_.setWindow(windowPage, targetPage, displayPageSize);
+    endResetModel();
+}
+bool ProductTableModel::switchToPage(int targetPage)
+{
+    if (!cache_.canSwitchTo(targetPage))
+        return false;
+    beginResetModel();
+    cache_.switchToPage(targetPage);
+    endResetModel();
+    return true;
+}
+void ProductTableModel::invalidateCache() noexcept
+{
+    cache_.invalidate();
 }
 // 获取指定行的产品信息
 ProductListItemDto ProductTableModel::itemAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size()) {
-        return page_.items[row];
-    }
-    return {};
+    return cache_.itemAt(row);
 }
 // 获取对应行的产品ID
 quint32 ProductTableModel::productIdAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size()) {
-        return page_.items[row].id;
-    }
+    if (const ProductListItemDto* product = cache_.itemPtrAt(row))
+        return product->id;
     return 0;
 }
 // 获取总数
 int ProductTableModel::total() const noexcept
 {
-    return page_.total;
+    return cache_.total();
 }
 // 获取当前页码
 int ProductTableModel::page() const noexcept
 {
-    return page_.page;
+    return cache_.page();
 }
 // 获取每页大小
 int ProductTableModel::pageSize() const noexcept
 {
-    return page_.pageSize;
+    return cache_.pageSize();
 }
 // 获取总页数
 int ProductTableModel::totalPages() const noexcept
 {
-    return page_.totalPages();
+    return cache_.totalPages();
 }

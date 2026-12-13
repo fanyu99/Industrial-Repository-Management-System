@@ -71,8 +71,8 @@ void PageNavigator::updatePageInfo(int currentPage, int totalPages)
     this->checkPage(currentPage, totalPages); // 校验页码并设置按钮状态
     this->pageInfoLabel_->setText(
         QStringLiteral("第%1页/共%2页").arg(currentPage).arg(totalPages));
-    this->pageSpinBox_->setValue(currentPage);
     this->pageSpinBox_->setRange(1, totalPages);
+    this->pageSpinBox_->setValue(currentPage);
 }
 // 设置加载状态(禁用所有部件)
 void PageNavigator::setLoading(bool loading)

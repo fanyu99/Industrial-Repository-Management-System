@@ -115,8 +115,7 @@ void AuditLogPage::init(AuditLogService* auditLogService, AuditLogTableModel* ta
         });
     }
     connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-        currentRequest_.page = page;
-        reloadCurrentPage();
+        goToPage(page);
     });
 
     // 加载数据
@@ -229,8 +228,7 @@ AuditLogPage::AuditLogPage(AuditLogService* auditLogService,
         });
     }
     connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-        currentRequest_.page = page;
-        reloadCurrentPage();
+        goToPage(page);
     });
 
     // 加载数据
@@ -329,15 +327,33 @@ void AuditLogPage::clearCurrentUser()
     if (auditLogService_)
         auditLogService_->clearCurrentUser();
     currentUser_ = std::nullopt;
+    if (tableModel_)
+        tableModel_->clear();
     updateActions();
 }
 
 // 重新加载当前页面(最新请求为准)
+void AuditLogPage::goToPage(int page)
+{
+    currentRequest_.page = qMax(1, page);
+    if (tableModel_ && tableModel_->switchToPage(currentRequest_.page)) {
+        setPageState(tableModel_->rowCount() == 0 ? AuditLogPageState::Empty : AuditLogPageState::Ready);
+        if (pageNavigator_)
+            pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
+        return;
+    }
+    fetchCurrentWindow();
+}
 void AuditLogPage::reloadCurrentPage()
+{
+    if (tableModel_)
+        tableModel_->invalidateCache();
+    fetchCurrentWindow();
+}
+void AuditLogPage::fetchCurrentWindow()
 {
     const QUuid opRequestId =
         (auditLogsListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
-
     if (!auditLogService_) {
         setPageState(AuditLogPageState::Error);
         showErrorMessage(QStringLiteral("审计日志服务不可用"));
@@ -348,9 +364,9 @@ void AuditLogPage::reloadCurrentPage()
         showErrorMessage(QStringLiteral("表格模型不可用"));
         return;
     }
-
     setPageState(AuditLogPageState::Loading);
-    auditLogService_->listAuditLogs(currentFilter_, currentRequest_, opRequestId);
+    const PageRequest blockRequest = PagedWindowCache<AuditLogListItemDto>::makeBlockRequest(currentRequest_.page, currentRequest_.pageSize);
+    auditLogService_->listAuditLogs(currentFilter_, blockRequest, opRequestId);
 }
 // 审计日志分页结果
 void AuditLogPage::onAuditLogsListed(QUuid opRequestId, const AuditLogPageResult& result)
@@ -367,8 +383,8 @@ void AuditLogPage::onAuditLogsListed(QUuid opRequestId, const AuditLogPageResult
         return;
     }
 
-    tableModel_->setPage(result.page);
-    if (result.page.items.isEmpty()) {
+    tableModel_->setWindow(result.page, currentRequest_.page, currentRequest_.pageSize);
+    if (tableModel_->rowCount() == 0) {
         setPageState(AuditLogPageState::Empty);
         pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
         return;

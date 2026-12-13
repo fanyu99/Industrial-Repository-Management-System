@@ -119,9 +119,8 @@ void InboundPage::init(InboundService *inboundService,
   }
   // 转页后重新加载页面
   connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-    currentRequest_.page = page;
-    reloadCurrentPage();
-  }); // 翻页,重新加载页面
+    goToPage(page);
+  }); // 翻页(优先命中窗口缓存)
 
   // 加载数据
   loadWarehouseSearchOptions();
@@ -234,9 +233,8 @@ InboundPage::InboundPage(InboundService *inboundService,
   }
   // 转页后重新加载页面
   connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-    currentRequest_.page = page;
-    reloadCurrentPage();
-  }); // 翻页,重新加载页面
+    goToPage(page);
+  }); // 翻页(优先命中窗口缓存)
 
   // 加载数据
   loadWarehouseSearchOptions();
@@ -330,11 +328,31 @@ void InboundPage::clearCurrentUser() {
   this->productService_->clearCurrentUser();
   this->masterDataService_->clearCurrentUser();
   currentUser_ = std::nullopt;
+  if (tableModel_)
+    tableModel_->clear();
   updateActions();
 }
-// 重新加载当前页面(最新请求为准)
+// 翻页(优先命中模型窗口缓存,未命中再按块预查询)
+void InboundPage::goToPage(int page) {
+  currentRequest_.page = qMax(1, page);
+  if (tableModel_ && tableModel_->switchToPage(currentRequest_.page)) {
+    setPageState(tableModel_->rowCount() == 0 ? InboundPageState::Empty
+                                              : InboundPageState::Ready);
+    if (pageNavigator_)
+      pageNavigator_->updatePageInfo(tableModel_->page(),
+                                     tableModel_->totalPages());
+    return;
+  }
+  fetchCurrentWindow();
+}
+// 重新加载当前页面(强制失效缓存并重新查询)
 void InboundPage::reloadCurrentPage() {
-
+  if (tableModel_)
+    tableModel_->invalidateCache();
+  fetchCurrentWindow();
+}
+// 按对齐块预查询当前页所在窗口(最新请求为准)
+void InboundPage::fetchCurrentWindow() {
   const QUuid opRequestId =
       (ordersListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
   // 校验
@@ -350,7 +368,10 @@ void InboundPage::reloadCurrentPage() {
   }
   // 设置状态
   setPageState(InboundPageState::Loading);
-  inboundService_->listOrders(currentFilter_, currentRequest_, opRequestId);
+  const PageRequest blockRequest =
+      PagedWindowCache<InboundOrderListItemDto>::makeBlockRequest(
+          currentRequest_.page, currentRequest_.pageSize);
+  inboundService_->listOrders(currentFilter_, blockRequest, opRequestId);
 }
 // 订单分页结果
 void InboundPage::onOrdersListed(QUuid opRequestId,
@@ -368,9 +389,10 @@ void InboundPage::onOrdersListed(QUuid opRequestId,
     return;
   }
 
-  // 设置页面
-  tableModel_->setPage(result.page);
-  if (result.page.items.isEmpty()) {
+  // 设置预查询窗口并定位到目标页
+  tableModel_->setWindow(result.page, currentRequest_.page,
+                         currentRequest_.pageSize);
+  if (tableModel_->rowCount() == 0) {
     setPageState(InboundPageState::Empty);
     pageNavigator_->updatePageInfo(tableModel_->page(),
                                    tableModel_->totalPages());

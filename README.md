@@ -3,7 +3,6 @@
 这是一个基于QtWidget构建的MySQL作为数据库的仓库管理系统的客户端页面
 ---
 # 后续的更改：
-- 添加大量数据下的AbstractModel的优化设计
 - 添加库存的扇形图显示以及库存告警
 - 添加审计日志的ListView显示
 
@@ -11,6 +10,11 @@
 ---
 
 # 完成的更改
+- 添加大量数据下的AbstractModel的优化设计:
+  - 添加windowcache缓存页数据机制，减少查询次数；
+  - 设置setForwardOnly(true)，不缓存结果集，减少查询时间；
+  - 删除每次重新加载页面就重新加载categoryoptions的冗余查询以及修正pagenavigator中的setValue()以及setRange的顺序
+
 - 重构各层的信号机制、回调机制、结果返回机制
 - 使用lambda函数包装信号发送器，交给统一的router进行对应的repository的信号发送（router和repository都在主线程），然后service连接指定的repository的信号槽进行结果校验处理，然后发送信号将结果交给page进行显示
 - 在repository层添加中间层进行管理数据库执行结果：中间层使用一个QHash<QUuid,IRepository*（借用指针）>存储对应任务（结果）以及repository的关联，然后通过信号槽进行发送结果给对应的repository，这样repository不需要保存一个pendingRequest以及executor；由这个中间层管理executor生命周期，然后repository内部创建数据库任务给中间层，然后中间层提交给executor执行，中间层后面收到结果信号后将结果发送给对应的repository即可;
@@ -26,7 +30,7 @@
     - 例如Mainwindow主页面
     - 各种Dialog页面如InboundEditDialog等
     - 各个页面page例如LoginPage等
-    - 表QTableView使用的C++QAbstractTableModel如OutboundTableModel等、
+    - 表QTableView使用的C++QAbstractTableModel如OutboundTableModel等、以及windowCache缓存
 2. **应用层**为前端页面提供的Services、配置管理以及会话:
     - 抽象接口IService
     - 审计AuditLogService
@@ -81,7 +85,11 @@
 3. tests目录：存放各种测试，例如test_presentation
 
 # 大量数据下的AbstractModel设计
-注：当前尚未实现大量数据下的优化设计……
+**当前完成了部分数据库数据以及分页结果查询的优化**：
+- 当前的设计是分页展示数据，所以在大数据下的model设计中，主要优化点是在数据库查询速度以及查询次数上，**尽量减少查询、提高速度**。
+- 数据库驱动方面，使用setForwardOnly(true)（当前不需要缓存的结果集），数据库不会缓存结果集，优化查询的效率；
+- 前端的页面存储方面，使用windowCache存储当前的分页数据，内部管理了4个分页数据的缓存，减少每跳转一页就进行一次查询的消耗
+- 删除每重新加载一次页面就重新加载categoryoptions的冗余查询
 
 # 生命周期管理
 - 由于在main.cpp中创建MainWindow，需要保证各个对象的生命周期,所以将ServiceManager作为栈对象，生命顺序在MainWindow之前，保证MainWindow先于ServiceManager析构，不会有悬空调用内部借用的service指针的风险

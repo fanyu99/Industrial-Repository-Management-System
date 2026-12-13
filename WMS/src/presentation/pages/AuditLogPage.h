@@ -66,6 +66,8 @@ private:
     Ui::AuditLogPage* ui { nullptr };
 
     void connectAuditLogServiceSignals(); // 连接审计日志服务的结果信号
+    void goToPage(int page);
+    void fetchCurrentWindow();
     QUuid auditLogsListedOpRequestId_; // 查询的最新操作请求ID
 
     AuditLogFilter currentFilter_;

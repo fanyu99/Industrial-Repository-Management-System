@@ -71,6 +71,8 @@ private slots:
 private:
     Ui::ProductPage* ui{nullptr};
     void connectProductServiceSignals(); // 连接产品服务的结果信号
+    void goToPage(int page); // 翻页(优先命中窗口缓存)
+    void fetchCurrentWindow(); // 按对齐块预查询当前页所在窗口
     QUuid productsListedOpRequestId_; // 列表请求的最新操作请求ID
     QUuid productCreatedOpRequestId_; // 创建请求的最新操作请求ID
     QUuid productUpdatedOpRequestId_; // 更新请求的最新操作请求ID

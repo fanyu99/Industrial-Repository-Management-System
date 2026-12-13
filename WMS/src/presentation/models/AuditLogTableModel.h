@@ -8,6 +8,7 @@
 #include <QWidget>
 #include "AuditLogDto.h"
 #include "PageDto.h"
+#include "PagedWindowCache.h"
 class AuditLogTableModel : public QAbstractTableModel
 {
     Q_OBJECT
@@ -32,6 +33,9 @@ public:
                         int role = Qt::DisplayRole) const override;
     void clear();
     void setPage(const PageResult<AuditLogListItemDto> &page);
+    void setWindow(const PageResult<AuditLogListItemDto> &windowPage, int targetPage, int displayPageSize = PAGESIZE);
+    bool switchToPage(int targetPage);
+    void invalidateCache() noexcept;
     // 获取指定行的审计信息
     AuditLogListItemDto itemAt(int row) const;
     // 获取审计ID
@@ -44,6 +48,6 @@ public:
     int totalPages() const noexcept;
 
 private:
-    PageResult<AuditLogListItemDto> page_;
+    PagedWindowCache<AuditLogListItemDto> cache_;
 };
 

@@ -82,8 +82,7 @@ void ProductPage::init(ProductService *productService,
             [this]() { updateActions(); }); // 根据选中修改按钮状态
   // 转页后重新加载页面
   connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-    currentRequest_.page = page;
-    reloadCurrentPage();
+    goToPage(page);
   });
 
   // 加载分类搜索选项
@@ -162,8 +161,7 @@ ProductPage::ProductPage(ProductService *ps,
             [this]() { updateActions(); }); // 根据选中修改按钮状态
   // 转页后重新加载页面
   connect(pageNavigator_, &PageNavigator::pageChanged, this, [this](int page) {
-    currentRequest_.page = page;
-    reloadCurrentPage();
+    goToPage(page);
   });
 
   // 加载分类搜索选项
@@ -199,6 +197,8 @@ void ProductPage::clearCurrentUser() {
   this->productService_->clearCurrentUser();
   this->masterDataService_->clearCurrentUser();
   currentUser_ = std::nullopt;
+  if (tableModel_)
+    tableModel_->clear();
   updateActions();
 }
 
@@ -266,9 +266,27 @@ void ProductPage::setPageState(ProductPageState state) {
     emptyLabel_->setVisible(currentPageState_ == ProductPageState::Empty);
   updateActions(); // 更新按钮状态
 }
-// 重新加载当前页面(以最新的请求为主)
+// 翻页(优先命中模型窗口缓存,未命中再按块预查询)
+void ProductPage::goToPage(int page) {
+  currentRequest_.page = qMax(1, page);
+  if (tableModel_ && tableModel_->switchToPage(currentRequest_.page)) {
+    setPageState(tableModel_->rowCount() == 0 ? ProductPageState::Empty
+                                              : ProductPageState::Ready);
+    if (pageNavigator_)
+      pageNavigator_->updatePageInfo(tableModel_->page(),
+                                     tableModel_->totalPages());
+    return;
+  }
+  fetchCurrentWindow();
+}
+// 重新加载当前页面(强制失效缓存并重新查询)
 void ProductPage::reloadCurrentPage() {
-
+  if (tableModel_)
+    tableModel_->invalidateCache();
+  fetchCurrentWindow();
+}
+// 按对齐块预查询当前页所在窗口(以最新的请求为主)
+void ProductPage::fetchCurrentWindow() {
   const QUuid opRequestId =
       (productsListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
   if (!productService_) {
@@ -283,11 +301,10 @@ void ProductPage::reloadCurrentPage() {
   }
   setPageState(ProductPageState::Loading);
 
-  loadCategorySearchOptions();
-
-  // 采用重新查询方式刷新页面数据
-  // 使用ProductService来进行获取产品列表(刷新当前页面)
-  productService_->listProducts(currentFilter_, currentRequest_, opRequestId);
+  const PageRequest blockRequest =
+      PagedWindowCache<ProductListItemDto>::makeBlockRequest(
+          currentRequest_.page, currentRequest_.pageSize);
+  productService_->listProducts(currentFilter_, blockRequest, opRequestId);
 }
 // 获取当前选中的产品DTO
 std::optional<ProductListItemDto> ProductPage::selectedProductDto() const {
@@ -565,9 +582,10 @@ void ProductPage::onProductsListed(QUuid opRequestId,
       showErrorMessage(QStringLiteral("未知错误!"));
     return;
   }
-  // 设置页面
-  tableModel_->setPage(result.page);
-  if (result.page.items.isEmpty()) {
+  // 设置预查询窗口并定位到目标页
+  tableModel_->setWindow(result.page, currentRequest_.page,
+                         currentRequest_.pageSize);
+  if (tableModel_->rowCount() == 0) {
     setPageState(ProductPageState::Empty);
     pageNavigator_->updatePageInfo(tableModel_->page(),
                                    tableModel_->totalPages());

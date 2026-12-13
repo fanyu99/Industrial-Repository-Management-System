@@ -10,6 +10,7 @@
 #include <QVector>
 #include "InventoryDto.h"
 #include "PageDto.h"
+#include "PagedWindowCache.h"
 class InventoryTableModel : public QAbstractTableModel {
     Q_OBJECT
 public:
@@ -37,6 +38,9 @@ public:
 
     void clear(); // 清空当前页的库存余额信息
     void setPage(const PageResult<InventoryBalanceListItemDto>& page); // 设置该页展示的库存余额
+    void setWindow(const PageResult<InventoryBalanceListItemDto>& windowPage, int targetPage, int displayPageSize = PAGESIZE);
+    bool switchToPage(int targetPage);
+    void invalidateCache() noexcept;
     InventoryBalanceListItemDto itemAt(int row) const; // 获取指定行的库存余额信息
     quint32 productIdAt(int row) const; // 获取对应行的产品ID
     quint32 warehouseIdAt(int row) const; // 获取对应行的仓库ID
@@ -46,7 +50,7 @@ public:
     int totalPages() const noexcept;
 
 private:
-    PageResult<InventoryBalanceListItemDto> page_; // 当前页,存储库存余额分页信息
+    PagedWindowCache<InventoryBalanceListItemDto> cache_; // 分页滑动窗口缓存
     QIcon lowStockIcon;                            // 低库存图标
     QIcon normalBalanceIcon;                       //正常图标
     static QPixmap createDotPixmap(int size, const QColor& color);

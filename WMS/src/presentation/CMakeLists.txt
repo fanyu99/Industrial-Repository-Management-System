@@ -35,6 +35,7 @@ qt_add_library(WmsPresentation STATIC
     models/InventoryTableModel.h
     models/OutboundTableModel.cpp
     models/OutboundTableModel.h
+    models/PagedWindowCache.h
     models/ProductTableModel.cpp
     models/ProductTableModel.h
 

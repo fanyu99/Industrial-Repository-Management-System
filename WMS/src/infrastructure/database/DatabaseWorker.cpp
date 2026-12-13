@@ -137,6 +137,7 @@ void DatabaseWorker::checkHealth() {
   }
   // 进行健康查询
   QSqlQuery query(database_);
+  query.setForwardOnly(true);
   if (!query.exec(QStringLiteral("SELECT 1"))) {
     log_.warning(
         QStringLiteral("数据库健康检查失败: %1").arg(query.lastError().text()));
@@ -167,6 +168,7 @@ bool DatabaseWorker::executeStatement(const DatabaseStatement &statement,
                                       StatementResult &result,
                                       DatabaseError &error) {
   QSqlQuery query(database_);
+  query.setForwardOnly(true);
   // 如果query预处理失败
   if (!query.prepare(statement.sql)) {
     error = sqlError(DatabaseErrorCode::PrepareFailed,

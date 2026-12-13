@@ -2,6 +2,7 @@
 #pragma once
 #include "OutboundDto.h"
 #include "PageDto.h"
+#include "PagedWindowCache.h"
 #include <QAbstractTableModel>
 #include <QModelIndex>
 #include <QObject>
@@ -40,6 +41,10 @@ public:
   void clear(); // 清空当前页的出库订单信息
   void setPage(const PageResult<OutboundOrderListItemDto>
                    &page); // 设置该页展示的出库订单
+  void setWindow(const PageResult<OutboundOrderListItemDto> &windowPage,
+                 int targetPage, int displayPageSize = PAGESIZE);
+  bool switchToPage(int targetPage);
+  void invalidateCache() noexcept;
   OutboundOrderListItemDto itemAt(int row) const; // 获取指定行的出库订单信息
   quint32 orderIdAt(int row) const;    // 获取对应行的出库订单ID
   quint32 operatorIdAt(int row) const; // 获取对应行的出库订单操作人ID
@@ -50,5 +55,5 @@ public:
   int totalPages() const noexcept; // 总页数
 
 private:
-  PageResult<OutboundOrderListItemDto> page_; // 当前页,出库订单
+  PagedWindowCache<OutboundOrderListItemDto> cache_; // 分页滑动窗口缓存
 };

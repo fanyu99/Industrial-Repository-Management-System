@@ -10,7 +10,7 @@ int OutboundTableModel::rowCount(const QModelIndex& parent) const
 {
     if (parent.isValid())
         return 0;
-    return page_.items.size();
+    return cache_.currentRowCount();
 }
 
 // 返回列数
@@ -26,9 +26,10 @@ QVariant OutboundTableModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid())
         return {};
-    if (index.row() < 0 || index.row() >= page_.items.size())
+    const OutboundOrderListItemDto* orderPtr = cache_.itemPtrAt(index.row());
+    if (!orderPtr)
         return {};
-    const OutboundOrderListItemDto& order = page_.items[index.row()];
+    const OutboundOrderListItemDto& order = *orderPtr;
     if (role == Qt::DisplayRole || role == Qt::EditRole) {
         switch (static_cast<Column>(index.column())) {
         case Column::OrderNoColumn:
@@ -73,8 +74,27 @@ QVariant OutboundTableModel::data(const QModelIndex& index, int role) const
 void OutboundTableModel::setPage(const PageResult<OutboundOrderListItemDto>& page)
 {
     beginResetModel();
-    this->page_ = page;
+    cache_.setSinglePage(page);
     endResetModel();
+}
+void OutboundTableModel::setWindow(const PageResult<OutboundOrderListItemDto>& windowPage, int targetPage, int displayPageSize)
+{
+    beginResetModel();
+    cache_.setWindow(windowPage, targetPage, displayPageSize);
+    endResetModel();
+}
+bool OutboundTableModel::switchToPage(int targetPage)
+{
+    if (!cache_.canSwitchTo(targetPage))
+        return false;
+    beginResetModel();
+    cache_.switchToPage(targetPage);
+    endResetModel();
+    return true;
+}
+void OutboundTableModel::invalidateCache() noexcept
+{
+    cache_.invalidate();
 }
 // 返回表头数据
 QVariant OutboundTableModel::headerData(int section, Qt::Orientation orientation, int role) const
@@ -111,54 +131,52 @@ QVariant OutboundTableModel::headerData(int section, Qt::Orientation orientation
 void OutboundTableModel::clear()
 {
     beginResetModel();
-    page_ = {};
+    cache_.clear();
     endResetModel();
 }
 // 获取指定行的出库订单
 OutboundOrderListItemDto OutboundTableModel::itemAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size())
-        return page_.items[row];
-    return {};
+    return cache_.itemAt(row);
 }
 // 获取对应行的出库订单ID
 quint32 OutboundTableModel::orderIdAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size())
-        return page_.items[row].id;
+    if (const OutboundOrderListItemDto* order = cache_.itemPtrAt(row))
+        return order->id;
     return 0;
 }
 // 获取总数
 int OutboundTableModel::total() const noexcept
 {
-    return page_.total;
+    return cache_.total();
 }
 // 获取对应行的出库订单操作人ID
 quint32 OutboundTableModel::operatorIdAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size())
-        return page_.items[row].operatorId;
+    if (const OutboundOrderListItemDto* order = cache_.itemPtrAt(row))
+        return order->operatorId;
     return 0;
 }
 // 获取对应行的出库订单仓库ID
 quint32 OutboundTableModel::warehouseIdAt(int row) const
 {
-    if (row >= 0 && row < page_.items.size())
-        return page_.items[row].warehouseId;
+    if (const OutboundOrderListItemDto* order = cache_.itemPtrAt(row))
+        return order->warehouseId;
     return 0;
 }
 // 获取当前页码
 int OutboundTableModel::page() const noexcept
 {
-    return page_.page;
+    return cache_.page();
 }
 // 获取每页的大小
 int OutboundTableModel::pageSize() const noexcept
 {
-    return page_.pageSize;
+    return cache_.pageSize();
 }
 // 获取总页数
 int OutboundTableModel::totalPages() const noexcept
 {
-    return page_.totalPages();
+    return cache_.totalPages();
 }

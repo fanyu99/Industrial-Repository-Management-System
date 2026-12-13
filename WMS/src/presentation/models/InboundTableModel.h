@@ -2,6 +2,7 @@
 #pragma once
 #include "InboundDto.h"
 #include "PageDto.h"
+#include "PagedWindowCache.h"
 #include <QVariant>
 #include <QModelIndex>
 #include <QObject>
@@ -37,6 +38,9 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
     void clear(); // 清空当前页的入库订单信息
     void setPage(const PageResult<InboundOrderListItemDto>& page); // 设置该页展示的入库订单
+    void setWindow(const PageResult<InboundOrderListItemDto>& windowPage, int targetPage, int displayPageSize = PAGESIZE);
+    bool switchToPage(int targetPage);
+    void invalidateCache() noexcept;
     InboundOrderListItemDto itemAt(int row) const; // 获取指定行的入库订单信息
     quint32 orderIdAt(int row) const; // 获取对应行的入库订单ID
     quint32 operatorIdAt(int row) const; // 获取对应行的入库订单操作人ID
@@ -47,5 +51,5 @@ public:
     int totalPages() const noexcept; // 总页数
 
 private:
-    PageResult<InboundOrderListItemDto> page_; // 当前页,入库订单
+    PagedWindowCache<InboundOrderListItemDto> cache_; // 分页滑动窗口缓存
 };

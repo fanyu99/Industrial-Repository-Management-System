@@ -66,6 +66,8 @@ private slots:
 private:
     Ui::InboundPage* ui{nullptr};
     void connectInboundServiceSignals(); // 连接入库服务的结果信号
+    void goToPage(int page); // 翻页(优先命中窗口缓存)
+    void fetchCurrentWindow(); // 按对齐块预查询当前页所在窗口
     QUuid ordersListedOpRequestId_; // 列表请求的最新操作请求ID
     QUuid draftCreatedOpRequestId_; // 创建请求的最新操作请求ID
     QUuid orderConfirmedOpRequestId_; // 确认请求的最新操作请求ID
