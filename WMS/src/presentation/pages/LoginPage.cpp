@@ -3,6 +3,7 @@
 #include <QHBoxLayout>
 #include <QMessageBox>
 #include <QVBoxLayout>
+#include <QValidator>
 LoginPage::LoginPage(QWidget *parent) : QDialog(parent) {}
 // 初始化
 void LoginPage::init(AuthService *authService, const LoginConfig &loginConfig,
