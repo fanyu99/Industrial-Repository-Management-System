@@ -371,33 +371,37 @@ void OutboundPage::loadOutboundDialogWarehouseOptions(OutboundEditDialog& dialog
     }
 
     const quint64 warehouseReloadId = dialog.beginWarehouseReload();
+    const QUuid opRequestId = QUuid::createUuid();
     QPointer<OutboundEditDialog> dialogPtr(&dialog);
 
-    masterDataService_->listWarehouses(
-        &dialog,
-        isActiveOnly,
-        [this, dialogPtr, warehouseReloadId](const WarehouseListResult& result) {
-            if (!dialogPtr || !dialogPtr->isCurrentWarehouseReload(warehouseReloadId)) {
-                return;
-            }
-
-            if (!result.success) {
-                dialogPtr->finishWarehouseReload(warehouseReloadId, false);
-                showErrorMessage(QStringLiteral("加载仓库数据失败"));
-                return;
-            }
-
-            QString errorMessage;
-            for (const auto& warehouse : result.warehouses.value()) {
-                if (!dialogPtr->addWarehouse(warehouse.name, warehouse.id, errorMessage)) {
-                    dialogPtr->finishWarehouseReload(warehouseReloadId, false);
-                    showErrorMessage(errorMessage);
+    // 连接本次请求的结果信号,对话框销毁时自动断开
+    connect(masterDataService_, &MasterDataService::warehousesListed, &dialog,
+            [this, dialogPtr, warehouseReloadId, opRequestId](QUuid id, const WarehouseListResult& result) {
+                if (id != opRequestId) {
                     return;
                 }
-            }
+                if (!dialogPtr || !dialogPtr->isCurrentWarehouseReload(warehouseReloadId)) {
+                    return;
+                }
 
-            dialogPtr->finishWarehouseReload(warehouseReloadId, true);
-        });
+                if (!result.success) {
+                    dialogPtr->finishWarehouseReload(warehouseReloadId, false);
+                    showErrorMessage(QStringLiteral("加载仓库数据失败"));
+                    return;
+                }
+
+                QString errorMessage;
+                for (const auto& warehouse : result.warehouses.value()) {
+                    if (!dialogPtr->addWarehouse(warehouse.name, warehouse.id, errorMessage)) {
+                        dialogPtr->finishWarehouseReload(warehouseReloadId, false);
+                        showErrorMessage(errorMessage);
+                        return;
+                    }
+                }
+
+                dialogPtr->finishWarehouseReload(warehouseReloadId, true);
+            });
+    masterDataService_->listWarehouses(isActiveOnly, opRequestId);
 }
 
 // 加载产品选项数据到出库编辑对话框
@@ -653,35 +657,39 @@ void OutboundPage::loadWarehouseSearchOptions()
         warehouseCombo_->removeItem(1);
     }
 
-    masterDataService_->listWarehouses(
-        this,
-        false,
-        [this](const WarehouseListResult& result) {
-            if (!result.success) {
-                showErrorMessage(QStringLiteral("加载仓库数据失败"));
-                warehouseCombo_->setEnabled(true);
-                return;
-            }
-            if (!result.warehouses.has_value()) {
-                showErrorMessage(QStringLiteral("未返回有效仓库数据"));
-                warehouseCombo_->setEnabled(true);
-                return;
-            }
+    // 加载仓库(结果由warehousesListed信号返回,以page为接收者,页面销毁自动断开)
+    const QUuid opRequestId = QUuid::createUuid();
+    connect(masterDataService_, &MasterDataService::warehousesListed, this,
+            [this, opRequestId](QUuid id, const WarehouseListResult& result) {
+                if (id != opRequestId) {
+                    return;
+                }
+                if (!result.success) {
+                    showErrorMessage(QStringLiteral("加载仓库数据失败"));
+                    warehouseCombo_->setEnabled(true);
+                    return;
+                }
+                if (!result.warehouses.has_value()) {
+                    showErrorMessage(QStringLiteral("未返回有效仓库数据"));
+                    warehouseCombo_->setEnabled(true);
+                    return;
+                }
 
-            if (!warehouseCombo_)
-                return;
+                if (!warehouseCombo_)
+                    return;
 
-            for (const auto& warehouse : result.warehouses.value()) {
-                const QString warehouseName = warehouse.name;
-                const quint32 warehouseId = warehouse.id;
-                if (warehouseId == 0)
-                    continue;
-                if (warehouseName.trimmed().isEmpty())
-                    continue;
-                warehouseCombo_->addItem(warehouseName, warehouseId);
-            }
-            warehouseCombo_->setEnabled(true);
-        });
+                for (const auto& warehouse : result.warehouses.value()) {
+                    const QString warehouseName = warehouse.name;
+                    const quint32 warehouseId = warehouse.id;
+                    if (warehouseId == 0)
+                        continue;
+                    if (warehouseName.trimmed().isEmpty())
+                        continue;
+                    warehouseCombo_->addItem(warehouseName, warehouseId);
+                }
+                warehouseCombo_->setEnabled(true);
+            });
+    masterDataService_->listWarehouses(false, opRequestId);
 }
 // 查看详情
 void OutboundPage::onViewDetailClicked()

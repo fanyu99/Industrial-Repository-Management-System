@@ -1,5 +1,4 @@
 #include "InventoryService.h"
-#include <QPointer>
 #include <optional>
 #include <utility>
 
@@ -7,10 +6,13 @@ InventoryService::InventoryService(
     IInventoryRepository* repository,
     SessionManager& sessionManager,
     QObject* parent)
-    : repository_(repository)
+    : QObject(parent)
+    , repository_(repository)
     , sessionManager_(sessionManager)
-    , QObject(parent)
 {
+    // 仓库信号转发为Service信号(带后处理)
+    connect(repository_.get(), &IInventoryRepository::balancesListed, this, &InventoryService::onRepoBalancesListed);
+    connect(repository_.get(), &IInventoryRepository::movementsListed, this, &InventoryService::onRepoMovementsListed);
 }
 
 // 是否认证
@@ -111,18 +113,11 @@ std::optional<AppError> InventoryService::validateMovementQuery(const InventoryM
 void InventoryService::listBalances(
     const InventoryBalanceFilter& filter,
     const PageRequest& request,
-    QObject* owner,
-    BalancePageCallback callback)
+    QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback) {
-        return;
-    }
-
     // 校验分页请求
     if (auto error2 = validatePageRequest(request); error2.has_value()) {
-        callback(BalancePageResult {
+        emit balancesListed(opRequestId, BalancePageResult {
             false,
             PageResult<InventoryBalanceListItemDto> {},
             error2 });
@@ -131,54 +126,48 @@ void InventoryService::listBalances(
 
     // 校验过滤器
     if (auto error3 = validateBalanceFilter(filter); error3.has_value()) {
-        callback(BalancePageResult {
+        emit balancesListed(opRequestId, BalancePageResult {
             false,
             PageResult<InventoryBalanceListItemDto> {},
             error3 });
         return;
     }
 
-    // 查询并回调
-    repository_->listBalances(filter, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const BalancePageResult& result) {
-        if (ownerPtr.isNull() || !callback)
-            return;
-        if (!result.success) {
-            const AppError error = result.error.has_value()
-                ? result.error.value()
-                : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存余额时出现未知错误") };
-            log_.error(QStringLiteral("listBalances 失败: %1").arg(error.errorMessage));
-            callback(BalancePageResult {
-                false,
-                PageResult<InventoryBalanceListItemDto> {},
-                error });
-            return;
-        }
-        if (result.error.has_value()) {
-            log_.error(QStringLiteral("listBalances 失败: %1").arg(result.error.value().errorMessage));
-            callback(BalancePageResult { false, PageResult<InventoryBalanceListItemDto> {}, result.error });
-            return;
-        }
-        // 查询成功
-        callback(result);
-    });
+    // 通过仓库查询余额,结果由仓库信号转发
+    repository_->listBalances(filter, request, opRequestId);
+}
+// 仓库余额分页结果,做错误包装后发出balancesListed
+void InventoryService::onRepoBalancesListed(QUuid opRequestId, const BalancePageResult& result)
+{
+    if (!result.success) {
+        const AppError error = result.error.has_value()
+            ? result.error.value()
+            : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存余额时出现未知错误") };
+        log_.error(QStringLiteral("listBalances 失败: %1").arg(error.errorMessage));
+        emit balancesListed(opRequestId, BalancePageResult {
+            false,
+            PageResult<InventoryBalanceListItemDto> {},
+            error });
+        return;
+    }
+    if (result.error.has_value()) {
+        log_.error(QStringLiteral("listBalances 失败: %1").arg(result.error.value().errorMessage));
+        emit balancesListed(opRequestId, BalancePageResult { false, PageResult<InventoryBalanceListItemDto> {}, result.error });
+        return;
+    }
+    // 查询成功
+    emit balancesListed(opRequestId, result);
 }
 
 // 列出库存流水
 void InventoryService::listMovements(
     const InventoryMovementQuery& query,
     const PageRequest& request,
-    QObject* owner,
-    MovementPageCallback callback)
+    QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback) {
-        return;
-    }
-
     // 校验分页请求
     if (auto error1 = validatePageRequest(request); error1.has_value()) {
-        callback(MovementPageResult {
+        emit movementsListed(opRequestId, MovementPageResult {
             false,
             PageResult<InventoryMovementListItemDto> {},
             error1 });
@@ -187,34 +176,35 @@ void InventoryService::listMovements(
 
     // 校验流水查询
     if (auto error2 = validateMovementQuery(query); error2.has_value()) {
-        callback(MovementPageResult {
+        emit movementsListed(opRequestId, MovementPageResult {
             false,
             PageResult<InventoryMovementListItemDto> {},
             error2 });
         return;
     }
 
-    // 查询并回调
-    repository_->listMovements(query, request, ownerPtr.data(), [ownerPtr, callback = std::move(callback), this](const MovementPageResult& result) {
-        if (ownerPtr.isNull() || !callback)
-            return;
-        if (!result.success) {
-            const AppError error = result.error.has_value()
-                ? result.error.value()
-                : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存流水时出现未知错误") };
-            log_.error(QStringLiteral("listMovements 失败: %1").arg(error.errorMessage));
-            callback(MovementPageResult {
-                false,
-                PageResult<InventoryMovementListItemDto> {},
-                error });
-            return;
-        }
-        if (result.error.has_value()) {
-            log_.error(QStringLiteral("listMovements 失败: %1").arg(result.error.value().errorMessage));
-            callback(MovementPageResult { false, PageResult<InventoryMovementListItemDto> {}, result.error });
-            return;
-        }
-        // 查询成功
-        callback(result);
-    });
+    // 通过仓库查询流水,结果由仓库信号转发
+    repository_->listMovements(query, request, opRequestId);
+}
+// 仓库流水分页结果,做错误包装后发出movementsListed
+void InventoryService::onRepoMovementsListed(QUuid opRequestId, const MovementPageResult& result)
+{
+    if (!result.success) {
+        const AppError error = result.error.has_value()
+            ? result.error.value()
+            : AppError { AppErrorCategory::Database, AppErrorCode::RepositoryFailure, QStringLiteral("查询库存流水时出现未知错误") };
+        log_.error(QStringLiteral("listMovements 失败: %1").arg(error.errorMessage));
+        emit movementsListed(opRequestId, MovementPageResult {
+            false,
+            PageResult<InventoryMovementListItemDto> {},
+            error });
+        return;
+    }
+    if (result.error.has_value()) {
+        log_.error(QStringLiteral("listMovements 失败: %1").arg(result.error.value().errorMessage));
+        emit movementsListed(opRequestId, MovementPageResult { false, PageResult<InventoryMovementListItemDto> {}, result.error });
+        return;
+    }
+    // 查询成功
+    emit movementsListed(opRequestId, result);
 }

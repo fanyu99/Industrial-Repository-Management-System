@@ -6,23 +6,23 @@
 #include "Logger.h"
 #include "PageDto.h"
 #include "Router.h"
-#include <QHash>
+#include <QObject>
+#include <QUuid>
 
 class MySqlInventoryRepository : public IInventoryRepository {
+    Q_OBJECT
 public:
   static int balanceHeaderColumns;
   static int movementHeaderColumns;
 
   explicit MySqlInventoryRepository(Router &router);
-  ~MySqlInventoryRepository() = default;
+  ~MySqlInventoryRepository() override = default;
   // 列出余额
   void listBalances(const InventoryBalanceFilter &filter,
-                    const PageRequest &request, QObject *owner,
-                    BalancePageCallback callback) override;
+                    const PageRequest &request, QUuid opRequestId) override;
   // 列出流水
   void listMovements(const InventoryMovementQuery &query,
-                     const PageRequest &request, QObject *owner,
-                     MovementPageCallback callback) override;
+                     const PageRequest &request, QUuid opRequestId) override;
   // 将数据库中的流水类型转换为枚举
   static MovementType mapDatabaseTypeToEnum(const QString &type = "inbound");
   // 将枚举转换为数据库中的流水类型

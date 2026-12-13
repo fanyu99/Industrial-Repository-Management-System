@@ -1,5 +1,4 @@
 #include "MySqlInventoryRepository.h"
-#include <QPointer>
 #include <QStringList>
 #include <QUuid>
 #include <QVariantMap>
@@ -12,15 +11,13 @@ MySqlInventoryRepository::MySqlInventoryRepository(Router &router)
 // 列出余额
 void MySqlInventoryRepository::listBalances(
     const InventoryBalanceFilter &filter, const PageRequest &request,
-    QObject *owner, BalancePageCallback callback) {
-  // 校验参数
-  QPointer<QObject> ownerPtr(owner);
-  if (ownerPtr.isNull() || !callback)
-    return;
+    QUuid opRequestId) {
   if (request.page <= 0 || request.pageSize <= 0) {
-    callback(BalancePageResult{false, PageResult<InventoryBalanceListItemDto>{},
-                               AppError::repositoryFailure(QStringLiteral(
-                                   "分页查询库存余额失败,分页参数错误"))});
+    emit balancesListed(opRequestId,
+                        BalancePageResult{false,
+                                          PageResult<InventoryBalanceListItemDto>{},
+                                          AppError::repositoryFailure(QStringLiteral(
+                                              "分页查询库存余额失败,分页参数错误"))});
     return;
   }
   // 创建事务型任务
@@ -82,22 +79,17 @@ s.updated_at AS updatedAt
   statement2.parameters.insert("offset", (request.page - 1) * request.pageSize);
   statement2.parameters.insert("limit", request.pageSize);
   task.statements.append(statement2);
-  // 包装回调函数
-  router_.submit(
-      task, ownerPtr.data(),
-      [ownerPtr, request, callback = std::move(callback),
-       this](const DatabaseResult &result) {
-        if (ownerPtr.isNull() || !callback)
-          return;
+  // 构造信号发射器处理查询结果
+  SignalEmitter emitter = [this, request, opRequestId](const DatabaseResult &result) {
         if (!result.isSucceeded()) {
           log_.error(QStringLiteral("查询库存余额数据库任务失败: %1 %2")
                          .arg(result.error.message, result.error.databaseText));
-          callback(BalancePageResult{
+          emit balancesListed(opRequestId, BalancePageResult{
               false, {}, mapDatabaseErrorToAppError(result.error)});
           return;
         }
         if (result.statementResults.size() != 2) {
-          callback(BalancePageResult{
+          emit balancesListed(opRequestId, BalancePageResult{
               false, {}, AppError::repositoryFailure("查询库存分页数据失败")});
           return;
         }
@@ -105,7 +97,7 @@ s.updated_at AS updatedAt
         const auto &countResult = result.statementResults[0];
         if (countResult.rows.isEmpty() || countResult.columns.size() != 1 ||
             countResult.rows.constFirst().isEmpty()) {
-          callback(BalancePageResult{
+          emit balancesListed(opRequestId, BalancePageResult{
               false, {}, AppError::repositoryFailure("查询库存分页数据为空")});
           return;
         }
@@ -117,11 +109,11 @@ s.updated_at AS updatedAt
           const auto &row = pageResult.rows[i];
           InventoryBalanceListItemDto dto;
           if (row.size() != pageResult.columns.size()) {
-            callback(
-                BalancePageResult{false,
-                                  {},
-                                  AppError::repositoryFailure(QStringLiteral(
-                                      "查询库存余额分页数据列数不匹配"))});
+            emit balancesListed(opRequestId,
+                                BalancePageResult{false,
+                                                  {},
+                                                  AppError::repositoryFailure(QStringLiteral(
+                                                      "查询库存余额分页数据列数不匹配"))});
             return;
           }
           for (int j = 0; j < pageResult.columns.size(); ++j) {
@@ -149,11 +141,11 @@ s.updated_at AS updatedAt
               dto.productName.trimmed().isEmpty() || dto.safetyStock <= 0 ||
               dto.warehouseId == 0 || dto.warehouseCode.trimmed().isEmpty() ||
               dto.warehouseName.trimmed().isEmpty()) {
-            callback(
-                BalancePageResult{false,
-                                  {},
-                                  AppError::repositoryFailure(
-                                      QStringLiteral("库存余额数据映射异常"))});
+            emit balancesListed(opRequestId,
+                                BalancePageResult{false,
+                                                  {},
+                                                  AppError::repositoryFailure(
+                                                      QStringLiteral("库存余额数据映射异常"))});
             return;
           }
           items.append(dto);
@@ -164,32 +156,30 @@ s.updated_at AS updatedAt
         page.total = total;
         page.page = request.page;
         page.pageSize = request.pageSize;
-        callback(BalancePageResult{true, page, std::nullopt});
-      }
-
-  );
+        emit balancesListed(opRequestId, BalancePageResult{true, page, std::nullopt});
+      };
+  // 提交任务与信号发射器到Router
+  router_.submit(task, this, std::move(emitter));
 }
 
 // 列出流水
 void MySqlInventoryRepository::listMovements(
     const InventoryMovementQuery &query, const PageRequest &request,
-    QObject *owner, MovementPageCallback callback) {
-  // 校验参数
-  QPointer<QObject> ownerPtr(owner);
-  if (ownerPtr.isNull() || !callback)
-    return;
+    QUuid opRequestId) {
   if (request.page <= 0 || request.pageSize <= 0) {
-    callback(MovementPageResult{false,
-                                PageResult<InventoryMovementListItemDto>{},
-                                AppError::repositoryFailure(QStringLiteral(
-                                    "分页查询库存流水失败,分页参数错误"))});
+    emit movementsListed(opRequestId,
+                         MovementPageResult{false,
+                                            PageResult<InventoryMovementListItemDto>{},
+                                            AppError::repositoryFailure(QStringLiteral(
+                                                "分页查询库存流水失败,分页参数错误"))});
     return;
   }
   if (query.productId == 0 || query.warehouseId == 0) {
-    callback(MovementPageResult{false,
-                                PageResult<InventoryMovementListItemDto>{},
-                                AppError::repositoryFailure(QStringLiteral(
-                                    "分页查询库存流水失败,查询参数错误"))});
+    emit movementsListed(opRequestId,
+                         MovementPageResult{false,
+                                            PageResult<InventoryMovementListItemDto>{},
+                                            AppError::repositoryFailure(QStringLiteral(
+                                                "分页查询库存流水失败,查询参数错误"))});
     return;
   }
   // 创建事务型任务
@@ -247,22 +237,17 @@ m.created_at AS createdAt
   statement2.parameters.insert("limit", request.pageSize);
   task.statements.append(statement2);
 
-  // 包装回调函数
-  router_.submit(
-      task, ownerPtr.data(),
-      [ownerPtr, request, callback = std::move(callback),
-       this](const DatabaseResult &result) {
-        if (ownerPtr.isNull() || !callback)
-          return;
+  // 构造信号发射器处理查询结果
+  SignalEmitter emitter = [this, request, opRequestId](const DatabaseResult &result) {
         if (!result.isSucceeded()) {
           log_.error(QStringLiteral("查询库存流水数据库任务失败: %1 %2")
                          .arg(result.error.message, result.error.databaseText));
-          callback(MovementPageResult{
+          emit movementsListed(opRequestId, MovementPageResult{
               false, {}, mapDatabaseErrorToAppError(result.error)});
           return;
         }
         if (result.statementResults.size() != 2) {
-          callback(MovementPageResult{
+          emit movementsListed(opRequestId, MovementPageResult{
               false,
               {},
               AppError::repositoryFailure("查询库存流水分页数据失败")});
@@ -272,7 +257,7 @@ m.created_at AS createdAt
         const auto &countResult = result.statementResults[0];
         if (countResult.rows.isEmpty() || countResult.columns.size() != 1 ||
             countResult.rows.constFirst().isEmpty()) {
-          callback(MovementPageResult{
+          emit movementsListed(opRequestId, MovementPageResult{
               false,
               {},
               AppError::repositoryFailure("查询库存流水分页数据为空")});
@@ -286,11 +271,11 @@ m.created_at AS createdAt
           const auto &row = pageResult.rows[i];
           InventoryMovementListItemDto dto;
           if (row.size() != pageResult.columns.size()) {
-            callback(
-                MovementPageResult{false,
-                                   {},
-                                   AppError::repositoryFailure(QStringLiteral(
-                                       "查询库存流水分页数据列数不匹配"))});
+            emit movementsListed(opRequestId,
+                                 MovementPageResult{false,
+                                                    {},
+                                                    AppError::repositoryFailure(QStringLiteral(
+                                                        "查询库存流水分页数据列数不匹配"))});
             return;
           }
           for (int j = 0; j < pageResult.columns.size(); ++j) {
@@ -335,11 +320,11 @@ m.created_at AS createdAt
               dto.warehouseCode.trimmed().isEmpty() ||
               dto.warehouseName.trimmed().isEmpty() || dto.quantityDelta == 0 ||
               dto.operatorId == 0 || dto.operatorName.trimmed().isEmpty()) {
-            callback(
-                MovementPageResult{false,
-                                   {},
-                                   AppError::repositoryFailure(QStringLiteral(
-                                       "库存流水数据映射异常"))});
+            emit movementsListed(opRequestId,
+                                 MovementPageResult{false,
+                                                    {},
+                                                    AppError::repositoryFailure(QStringLiteral(
+                                                        "库存流水数据映射异常"))});
             return;
           }
           items.append(dto);
@@ -350,8 +335,10 @@ m.created_at AS createdAt
         page.total = total;
         page.page = request.page;
         page.pageSize = request.pageSize;
-        callback(MovementPageResult{true, page, std::nullopt});
-      });
+        emit movementsListed(opRequestId, MovementPageResult{true, page, std::nullopt});
+      };
+  // 提交任务与信号发射器到Router
+  router_.submit(task, this, std::move(emitter));
 }
 // 将枚举转换为数据库中的流水类型
 QString MySqlInventoryRepository::mapEnumToDatabaseType(MovementType type) {

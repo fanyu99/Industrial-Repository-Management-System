@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTableView>
+#include <QUuid>
 #include <QWidget>
 #include "AppError.h"
 #include "AuditLogDetailDialog.h"
@@ -58,10 +59,14 @@ public slots:
     void onReloadClicked();
     void onDetailClicked();
 
+private slots:
+    void onAuditLogsListed(QUuid opRequestId, const AuditLogPageResult& result); // 审计日志分页结果
+
 private:
     Ui::AuditLogPage* ui { nullptr };
 
-    quint64 listRequestSeq_ { 0 };
+    void connectAuditLogServiceSignals(); // 连接审计日志服务的结果信号
+    QUuid auditLogsListedOpRequestId_; // 查询的最新操作请求ID
 
     AuditLogFilter currentFilter_;
     PageRequest currentRequest_;

@@ -339,46 +339,55 @@ void ProductPage::loadProductDialogOptions(ProductEditDialog &dialog,
     dialogPtr->setOptionsLoading(false);
     dialogPtr->finishMasterDataReload(reloadId, true);
   };
+  // 分类/单位结果信号连接到对话框,对话框销毁时自动断开
+  const QUuid categoriesOpRequestId = QUuid::createUuid();
+  const QUuid unitsOpRequestId = QUuid::createUuid();
+  connect(masterDataService_, &MasterDataService::categoriesListed, &dialog,
+          [this, dialogPtr, failed, finishOne,
+           categoriesOpRequestId](QUuid id, const CategoryListResult &result) {
+            if (id != categoriesOpRequestId)
+              return;
+            if (!dialogPtr)
+              return;
+            if (!result.success) {
+              *failed = true;
+              finishOne();
+              return;
+            }
+            QString errorMessage;
+            for (const auto &category : result.categories.value()) {
+              if (!dialogPtr->addCategory(category.name, category.id,
+                                          errorMessage)) {
+                *failed = true;
+                break;
+              }
+            }
+            finishOne();
+          });
+  connect(masterDataService_, &MasterDataService::unitsListed, &dialog,
+          [this, dialogPtr, failed, finishOne,
+           unitsOpRequestId](QUuid id, const UnitListResult &result) {
+            if (id != unitsOpRequestId)
+              return;
+            if (!dialogPtr)
+              return;
+            if (!result.success) {
+              *failed = true;
+              finishOne();
+              return;
+            }
+            QString errorMessage;
+            for (const auto &unit : result.units.value()) {
+              if (!dialogPtr->addUnit(unit.name, unit.id, errorMessage)) {
+                *failed = true;
+                break;
+              }
+            }
+            finishOne();
+          });
   // 加载分类/单位
-  masterDataService_->listCategories(
-      &dialog, activeOnly,
-      [this, dialogPtr, failed, finishOne](const CategoryListResult &result) {
-        if (!dialogPtr)
-          return;
-        if (!result.success) {
-          *failed = true;
-          finishOne();
-          return;
-        }
-        QString errorMessage;
-        for (const auto &category : result.categories.value()) {
-          if (!dialogPtr->addCategory(category.name, category.id,
-                                      errorMessage)) {
-            *failed = true;
-            break;
-          }
-        }
-        finishOne();
-      });
-  masterDataService_->listUnits(
-      &dialog, activeOnly,
-      [this, dialogPtr, failed, finishOne](const UnitListResult &result) {
-        if (!dialogPtr)
-          return;
-        if (!result.success) {
-          *failed = true;
-          finishOne();
-          return;
-        }
-        QString errorMessage;
-        for (const auto &unit : result.units.value()) {
-          if (!dialogPtr->addUnit(unit.name, unit.id, errorMessage)) {
-            *failed = true;
-            break;
-          }
-        }
-        finishOne();
-      });
+  masterDataService_->listCategories(activeOnly, categoriesOpRequestId);
+  masterDataService_->listUnits(activeOnly, unitsOpRequestId);
 }
 // 槽函数
 
@@ -726,39 +735,44 @@ void ProductPage::loadCategorySearchOptions() {
   }
 
   // 加载分类（包括停用的分类，因为搜索时可能需要查看停用分类的产品）
-  masterDataService_->listCategories(
-      this, false, [this](const CategoryListResult &result) {
-        if (!result.success) {
-          showErrorMessage(QStringLiteral("加载分类数据失败"));
-          categoryOptionsLoading_ = false;
-          updateActions();
-          return;
-        }
-        if (!result.categories.has_value()) {
-          showErrorMessage(QStringLiteral("未返回有效分类数据"));
-          categoryOptionsLoading_ = false;
-          updateActions();
-          return;
-        }
+  // 结果由categoriesListed信号返回,以page为接收者,页面销毁自动断开
+  const QUuid opRequestId = QUuid::createUuid();
+  connect(masterDataService_, &MasterDataService::categoriesListed, this,
+          [this, opRequestId](QUuid id, const CategoryListResult &result) {
+            if (id != opRequestId)
+              return;
+            if (!result.success) {
+              showErrorMessage(QStringLiteral("加载分类数据失败"));
+              categoryOptionsLoading_ = false;
+              updateActions();
+              return;
+            }
+            if (!result.categories.has_value()) {
+              showErrorMessage(QStringLiteral("未返回有效分类数据"));
+              categoryOptionsLoading_ = false;
+              updateActions();
+              return;
+            }
 
-        if (!categoryComboBox_) {
-          categoryOptionsLoading_ = false;
-          updateActions();
-          return;
-        }
+            if (!categoryComboBox_) {
+              categoryOptionsLoading_ = false;
+              updateActions();
+              return;
+            }
 
-        // 添加分类选项
-        for (const auto &category : result.categories.value()) {
-          const QString categoryName = category.name;
-          const quint32 categoryId = category.id;
-          if (categoryId == 0)
-            continue;
-          if (categoryName.trimmed().isEmpty())
-            continue;
-          categoryComboBox_->addItem(categoryName, categoryId);
-        }
+            // 添加分类选项
+            for (const auto &category : result.categories.value()) {
+              const QString categoryName = category.name;
+              const quint32 categoryId = category.id;
+              if (categoryId == 0)
+                continue;
+              if (categoryName.trimmed().isEmpty())
+                continue;
+              categoryComboBox_->addItem(categoryName, categoryId);
+            }
 
-        categoryOptionsLoading_ = false;
-        updateActions();
-      });
+            categoryOptionsLoading_ = false;
+            updateActions();
+          });
+  masterDataService_->listCategories(false, opRequestId);
 }

@@ -1,6 +1,8 @@
 #pragma once
 #include <QDateTime>
+#include <QObject>
 #include <QString>
+#include <QUuid>
 #include "AppError.h"
 #include "AuditLogDto.h"
 #include "PageDto.h"
@@ -13,13 +15,19 @@ struct AuditLogPageResult
     std::optional<AppError> error;
 };
 // 接口repository
-class IAuditLogRepository
+class IAuditLogRepository : public QObject
 {
+    Q_OBJECT
 public:
-    using PageCallback = std::function<void(const AuditLogPageResult&)>;
-    virtual ~IAuditLogRepository() = default;
+    explicit IAuditLogRepository(QObject* parent = nullptr)
+        : QObject(parent) {
+    }
+    ~IAuditLogRepository() override = default;
     virtual void listAuditLogs(const AuditLogFilter& filter,
                                const PageRequest& pageRequest,
-                               QObject* owner,
-                               PageCallback callback) = 0;
+                               QUuid opRequestId) = 0;
+
+signals:
+    // 审计日志分页结果
+    void auditLogsListed(QUuid opRequestId, const AuditLogPageResult& result);
 };

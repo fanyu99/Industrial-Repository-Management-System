@@ -4,6 +4,7 @@
 #include <QPushButton>
 #include <QString>
 #include <QDialog>
+#include <QUuid>
 #include "AuthServices.h"
 #include "AuthenticatedUser.h"
 #include "LoginConfig.h"
@@ -50,8 +51,13 @@ public:
         void onReLogin();      // 重新登录
         void onLoginFailed();  // 登录失败,清除用户密码
 
+    private slots:
+        void onLoginFinished(QUuid opRequestId, const LoginResult& result); // 登录结果
+
     private:
         Ui::LoginPage* ui{nullptr};                  // 登陆页面UI
+        void connectAuthServiceSignals();            // 连接认证服务的结果信号
+        QUuid loginOpRequestId_;                     // 登录请求的最新操作请求ID
         AuthService* authService_{nullptr};          // 校验服务,查找用户信息
         LoginPageState state_{LoginPageState::Idle}; // 当前页面状态
         LoginConfig loginConfig_;                    // 登录配置

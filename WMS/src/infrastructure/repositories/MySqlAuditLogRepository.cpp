@@ -1,5 +1,4 @@
 #include "MySqlAuditLogRepository.h"
-#include <QPointer>
 #include <QStringList>
 #include <QVariantMap>
 
@@ -35,15 +34,10 @@ DatabaseStatement MySqlAuditLogRepository::buildInsertStatement(const AuditLogEn
 void MySqlAuditLogRepository::listAuditLogs(
     const AuditLogFilter& filter,
     const PageRequest& pageRequest,
-    QObject* owner,
-    PageCallback callback)
+    QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     if (pageRequest.page <= 0 || pageRequest.pageSize <= 0) {
-        callback(AuditLogPageResult {
+        emit auditLogsListed(opRequestId, AuditLogPageResult {
             false,
             PageResult<AuditLogListItemDto> {},
             AppError::repositoryFailure(QStringLiteral("分页查询审计日志失败,分页参数错误")) });
@@ -114,22 +108,19 @@ a.created_at AS createdAt
     statement2.parameters.insert("offset", (pageRequest.page - 1) * pageRequest.pageSize);
     statement2.parameters.insert("limit", pageRequest.pageSize);
     task.statements.append(statement2);
-    // 包装回调函数
-    router_.submit(task, ownerPtr.data(), [ownerPtr, pageRequest, callback = std::move(callback), this](
-                const DatabaseResult& result) {
-                if (ownerPtr.isNull() || !callback)
-                    return;
+    // 构造信号发射器处理查询结果
+    SignalEmitter emitter = [this, pageRequest, opRequestId](const DatabaseResult& result) {
                 if (!result.isSucceeded()) {
                     log_.error(QStringLiteral("查询审计日志数据库任务失败: %1 %2")
                                    .arg(result.error.message, result.error.databaseText));
-                    callback(AuditLogPageResult {
+                    emit auditLogsListed(opRequestId, AuditLogPageResult {
                         false,
                         {},
                         mapDatabaseErrorToAppError(result.error) });
                     return;
                 }
                 if (result.statementResults.size() != 2) {
-                    callback(AuditLogPageResult {
+                    emit auditLogsListed(opRequestId, AuditLogPageResult {
                         false,
                         {},
                         AppError::repositoryFailure("查询审计日志分页数据失败") });
@@ -140,7 +131,7 @@ a.created_at AS createdAt
                 if (countResult.rows.isEmpty()
                     || countResult.columns.size() != 1
                     || countResult.rows.constFirst().isEmpty()) {
-                    callback(AuditLogPageResult {
+                    emit auditLogsListed(opRequestId, AuditLogPageResult {
                         false,
                         {},
                         AppError::repositoryFailure("查询审计日志分页数据为空") });
@@ -154,7 +145,7 @@ a.created_at AS createdAt
                     const auto& row = pageResult.rows[i];
                     AuditLogListItemDto dto;
                     if (row.size() != pageResult.columns.size()) {
-                        callback(AuditLogPageResult {
+                        emit auditLogsListed(opRequestId, AuditLogPageResult {
                             false,
                             {},
                             AppError::repositoryFailure(QStringLiteral("查询审计日志分页数据列数不匹配")) });
@@ -186,7 +177,7 @@ a.created_at AS createdAt
                         || dto.operatorId == 0
                         || dto.userName.trimmed().isEmpty()
                         || dto.action.trimmed().isEmpty()) {
-                        callback(AuditLogPageResult {
+                        emit auditLogsListed(opRequestId, AuditLogPageResult {
                             false,
                             {},
                             AppError::repositoryFailure(QStringLiteral("审计日志数据映射异常")) });
@@ -200,8 +191,10 @@ a.created_at AS createdAt
                 page.total = total;
                 page.page = pageRequest.page;
                 page.pageSize = pageRequest.pageSize;
-                callback(AuditLogPageResult { true, page, std::nullopt });
-            });
+                emit auditLogsListed(opRequestId, AuditLogPageResult { true, page, std::nullopt });
+            };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 
 // 将数据库错误映射为应用错误

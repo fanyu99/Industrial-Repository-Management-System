@@ -8,7 +8,7 @@
 #include "LoginDto.h"
 #include <QObject>
 #include <QString>
-#include <functional>
+#include <QUuid>
 #include <optional>
 struct FindCredentialResult {
     bool success { false };
@@ -16,19 +16,23 @@ struct FindCredentialResult {
     std::optional<AppError> error;
 };
 // 认证仓库
-class IAuthRepository {
+class IAuthRepository : public QObject {
+    Q_OBJECT
 public:
-    // 通过用户名查询认证凭证记录
-    using FindCredentialCallback = std::function<void(const FindCredentialResult&)>;
-    virtual ~IAuthRepository() = default;
-    // 根据用户名查询认证凭证并反馈
+    explicit IAuthRepository(QObject* parent = nullptr)
+        : QObject(parent) {
+    }
+    ~IAuthRepository() override = default;
+    // 根据用户名查询认证凭证(结果通过credentialFound信号反馈)
     virtual void findCredentialByUserName(const QString& userName,
-        QObject* owner,
-        FindCredentialCallback callback)
+        QUuid opRequestId)
         = 0;
-    // 根据用户ID查询认证凭证
+    // 根据用户ID查询认证凭证(结果通过credentialFound信号反馈)
     virtual void findCredentialByUserId(quint32 userId,
-        QObject* owner,
-        FindCredentialCallback callback)
+        QUuid opRequestId)
         = 0;
+
+signals:
+    // 认证凭证查询结果
+    void credentialFound(QUuid opRequestId, const FindCredentialResult& result);
 };
