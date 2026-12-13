@@ -2,17 +2,26 @@
 #include "MasterDataDto.h"
 #include <QObject>
 #include <QString>
-#include <functional>
-class IMasterDataRepository {
+#include <QUuid>
+class IMasterDataRepository : public QObject {
+    Q_OBJECT
 public:
-    using UnitListCallback = std::function<void(const UnitListResult&)>; // 单位列出回调
-    using CategoryListCallback = std::function<void(const CategoryListResult&)>; // 分类列出回调
-    using WarehouseListCallback = std::function<void(const WarehouseListResult&)>; // 仓库列出回调
-    virtual ~IMasterDataRepository() = default;
+    explicit IMasterDataRepository(QObject* parent = nullptr)
+        : QObject(parent) {
+    }
+    ~IMasterDataRepository() override = default;
     // 列出所有单位(是否只展示活跃)
-    virtual void listUnits(bool activeOnly, QObject* owner, const UnitListCallback callback) = 0;
+    virtual void listUnits(bool activeOnly, QUuid opRequestId) = 0;
     // 列出所有分类(是否只展示活跃)
-    virtual void listCategories(bool activeOnly, QObject* owner, const CategoryListCallback callback) = 0;
+    virtual void listCategories(bool activeOnly, QUuid opRequestId) = 0;
     // 列出所有仓库(是否只展示活跃)
-    virtual void listWarehouses(bool activeOnly, QObject* owner, const WarehouseListCallback callback) = 0;
+    virtual void listWarehouses(bool activeOnly, QUuid opRequestId) = 0;
+
+signals:
+    // 单位列表结果
+    void unitsListed(QUuid opRequestId, const UnitListResult& result);
+    // 分类列表结果
+    void categoriesListed(QUuid opRequestId, const CategoryListResult& result);
+    // 仓库列表结果
+    void warehousesListed(QUuid opRequestId, const WarehouseListResult& result);
 };

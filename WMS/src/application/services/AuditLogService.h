@@ -7,6 +7,7 @@
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <QUuid>
 #include <memory>
 #include <QString>
 
@@ -19,8 +20,6 @@ public:
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~AuditLogService() = default;
-
-    using PageCallback = IAuditLogRepository::PageCallback;
 
     // 是否认证
     [[nodiscard]] bool isAuthenticated() const override;
@@ -42,8 +41,15 @@ public:
     void listAuditLogs(
         const AuditLogFilter& filter,
         const PageRequest& request,
-        QObject* owner,
-        PageCallback callback);
+        QUuid opRequestId);
+
+signals:
+    // 审计日志分页结果
+    void auditLogsListed(QUuid opRequestId, const AuditLogPageResult& result);
+
+private slots:
+    // 仓库分页结果,做错误包装后发出auditLogsListed
+    void onRepoAuditLogsListed(QUuid opRequestId, const AuditLogPageResult& result);
 
 private:
     std::unique_ptr<IAuditLogRepository> repository_;

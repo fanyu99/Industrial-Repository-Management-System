@@ -1,6 +1,5 @@
 #include "MySqlAuthRepository.h"
 #include <QHash>
-#include <QPointer>
 #include <QString>
 #include <QUuid>
 #include <utility>
@@ -76,17 +75,64 @@ std::optional<AuthCredentialRecord> MySqlAuthRepository::mapStatementResultToFin
     }
     return record;
 }
+// 提交凭证查询任务,结果发出credentialFound
+void MySqlAuthRepository::submitFindCredential(const DatabaseStatement& statement, QUuid opRequestId)
+{
+    DatabaseTask task;
+    task.type = DatabaseTaskType::Single;
+    task.statements.append(statement);
+    task.requestId = QUuid::createUuid();
+    // 构造信号发射器处理查询结果
+    SignalEmitter emitter = [this, opRequestId](const DatabaseResult& result) {
+                if (!result.isSucceeded()) {
+                    log_.error(QStringLiteral("凭证查询数据库任务失败: %1 %2")
+                                   .arg(result.error.message, result.error.databaseText));
+                    emit credentialFound(opRequestId, FindCredentialResult {
+                        false, std::nullopt,
+                        mapDatabaseErrorToAppError(result.error) });
+                    return;
+                }
+                if (result.statementResults.isEmpty()) {
+                    log_.error(QStringLiteral("凭证查询结果为空"));
+                    emit credentialFound(opRequestId, FindCredentialResult {
+                        false, std::nullopt,
+                        AppError::repositoryFailure(QStringLiteral("数据库结果为空")) });
+                    return;
+                }
+                const auto& statementResult = result.statementResults.constFirst();
+                if (statementResult.rows.isEmpty()) {
+                    emit credentialFound(opRequestId, FindCredentialResult {
+                        true, std::nullopt, std::nullopt });
+                    return;
+                }
+                const auto& columns = statementResult.columns;
+                const auto& row = statementResult.rows.constFirst();
+                if (row.isEmpty()) {
+                    log_.warning(QStringLiteral("凭证查询结果行为空: 用户不存在"));
+                    emit credentialFound(opRequestId, FindCredentialResult {
+                        true, std::nullopt, AppError{AppErrorCategory::Auth, AppErrorCode::UserNotFound,QStringLiteral("用户不存在") }});
+                    return;
+                }
+                const auto findCredentialResult = mapStatementResultToFindCredentialResult(columns, row);
+                if (!findCredentialResult.has_value()) {
+                    log_.error(QStringLiteral("用户凭证映射失败: 缺少哈希字段或列不匹配"));
+                    emit credentialFound(opRequestId, FindCredentialResult {
+                        false, std::nullopt,
+                        AppError::repositoryFailure(QStringLiteral("用户凭证映射失败")) });
+                    return;
+                }
+                emit credentialFound(opRequestId, FindCredentialResult { true, findCredentialResult.value(), std::nullopt });
+            };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
+}
 // 通过用户名查询认证凭证记录
 void MySqlAuthRepository::findCredentialByUserName(const QString& userName,
-    QObject* owner, FindCredentialCallback callback)
+    QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     if (userName.trimmed().isEmpty()) {
         log_.warning(QStringLiteral("findCredentialByUserName 失败: 用户名为空"));
-        callback(FindCredentialResult { false,
+        emit credentialFound(opRequestId, FindCredentialResult { false,
             std::nullopt,
             AppError { AppErrorCategory::Auth,
                 AppErrorCode::InvalidInput,
@@ -99,66 +145,16 @@ void MySqlAuthRepository::findCredentialByUserName(const QString& userName,
     statement.sql = QStringLiteral(
         R"(SELECT id AS userId, username AS userName, real_name AS realName, role, is_active AS active, 'pbkdf2_hmac_sha256' AS hashName, 1 AS algorithmVersion, password_iterations AS iterations, password_salt AS salt, password_hash AS hash FROM users WHERE username = :userName OR real_name = :userName LIMIT 1)");
     statement.parameters.insert("userName", userName);
-    // 创建任务
-    DatabaseTask task;
-    task.type = DatabaseTaskType::Single;
-    task.statements.append(statement);
-    task.requestId = QUuid::createUuid();
-    // 提交任务到Router
-    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback)](
-                const DatabaseResult& result) {
-                if (ownerPtr.isNull() || !callback)
-                    return;
-                if (!result.isSucceeded()) {
-                    log_.error(QStringLiteral("凭证查询数据库任务失败: %1 %2")
-                                   .arg(result.error.message, result.error.databaseText));
-                    callback(FindCredentialResult {
-                        false, std::nullopt,
-                        mapDatabaseErrorToAppError(result.error) });
-                    return;
-                }
-                if (result.statementResults.isEmpty()) {
-                    log_.error(QStringLiteral("凭证查询结果为空"));
-                    callback(FindCredentialResult {
-                        false, std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("数据库结果为空")) });
-                    return;
-                }
-                const auto& statementResult = result.statementResults.constFirst();
-                if (statementResult.rows.isEmpty()) {
-                    callback(FindCredentialResult {
-                        true, std::nullopt, std::nullopt });
-                    return;
-                }
-                const auto& columns = statementResult.columns;
-                const auto& row = statementResult.rows.constFirst();
-                if (row.isEmpty()) {
-                    log_.warning(QStringLiteral("凭证查询结果行为空: 用户不存在"));
-                    callback(FindCredentialResult {
-                        true, std::nullopt, AppError{AppErrorCategory::Auth, AppErrorCode::UserNotFound,QStringLiteral("用户不存在") }});
-                    return;
-                }
-                const auto findCredentialResult = mapStatementResultToFindCredentialResult(columns, row);
-                if (!findCredentialResult.has_value()) {
-                    log_.error(QStringLiteral("用户凭证映射失败: 缺少哈希字段或列不匹配"));
-                    callback(FindCredentialResult {
-                        false, std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("用户凭证映射失败")) });
-                    return;
-                }
-                callback(FindCredentialResult { true, findCredentialResult.value(), std::nullopt });
-            });
+    // 提交任务
+    submitFindCredential(statement, opRequestId);
 }
 
 void MySqlAuthRepository::findCredentialByUserId(quint32 userId,
-    QObject* owner, FindCredentialCallback callback)
+    QUuid opRequestId)
 {
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     if (userId == 0) {
         log_.warning(QStringLiteral("findCredentialByUserId 失败: 用户ID无效"));
-        callback(FindCredentialResult { false,
+        emit credentialFound(opRequestId, FindCredentialResult { false,
             std::nullopt,
             AppError { AppErrorCategory::Auth,
                 AppErrorCode::InvalidInput,
@@ -170,53 +166,6 @@ void MySqlAuthRepository::findCredentialByUserId(quint32 userId,
     statement.sql = QStringLiteral(
         R"(SELECT id AS userId, username AS userName, real_name AS realName, role, is_active AS active, hash_name AS hashName, algorithm_version AS algorithmVersion, iterations, salt, hash FROM users WHERE id = :userId LIMIT 1)");
     statement.parameters.insert("userId", userId);
-
-    DatabaseTask task;
-    task.type = DatabaseTaskType::Single;
-    task.statements.append(statement);
-    task.requestId = QUuid::createUuid();
-
-    router_.submit(task, ownerPtr.data(), [this, ownerPtr, callback = std::move(callback)](
-                const DatabaseResult& result) {
-                if (ownerPtr.isNull() || !callback)
-                    return;
-                if (!result.isSucceeded()) {
-                    log_.error(QStringLiteral("凭证查询数据库任务失败: %1 %2")
-                                   .arg(result.error.message, result.error.databaseText));
-                    callback(FindCredentialResult {
-                        false, std::nullopt,
-                        mapDatabaseErrorToAppError(result.error) });
-                    return;
-                }
-                if (result.statementResults.isEmpty()) {
-                    log_.error(QStringLiteral("凭证查询结果为空"));
-                    callback(FindCredentialResult {
-                        false, std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("数据库结果为空")) });
-                    return;
-                }
-                const auto& statementResult = result.statementResults.constFirst();
-                if (statementResult.rows.isEmpty()) {
-                    callback(FindCredentialResult {
-                        true, std::nullopt, std::nullopt });
-                    return;
-                }
-                const auto& columns = statementResult.columns;
-                const auto& row = statementResult.rows.constFirst();
-                if (row.isEmpty()) {
-                    log_.warning(QStringLiteral("凭证查询结果行为空: 用户不存在"));
-                    callback(FindCredentialResult {
-                        true, std::nullopt, AppError{AppErrorCategory::Auth, AppErrorCode::UserNotFound,QStringLiteral("用户不存在") }});
-                    return;
-                }
-                const auto findCredentialResult = mapStatementResultToFindCredentialResult(columns, row);
-                if (!findCredentialResult.has_value()) {
-                    log_.error(QStringLiteral("用户凭证映射失败: 缺少哈希字段或列不匹配"));
-                    callback(FindCredentialResult {
-                        false, std::nullopt,
-                        AppError::repositoryFailure(QStringLiteral("用户凭证映射失败")) });
-                    return;
-                }
-                callback(FindCredentialResult { true, findCredentialResult.value(), std::nullopt });
-            });
+    // 提交任务
+    submitFindCredential(statement, opRequestId);
 }

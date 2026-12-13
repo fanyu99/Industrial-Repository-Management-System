@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
+#include <QUuid>
 // 审计条目
 struct AuditLogEntry {
     quint32 operatorId { 0 };
@@ -31,16 +32,16 @@ struct AuditLogEntry {
 };
 
 class MySqlAuditLogRepository : public IAuditLogRepository {
+    Q_OBJECT
 public:
     explicit MySqlAuditLogRepository(Router& router);
-    ~MySqlAuditLogRepository() = default;
+    ~MySqlAuditLogRepository() override = default;
     // 通过外界的上下文构建对应的插入审计语句(供其他Repository在事务中写入审计日志)
     static DatabaseStatement buildInsertStatement(const AuditLogEntry& entry);
     // 分页查询审计日志
     void listAuditLogs(const AuditLogFilter& filter,
         const PageRequest& pageRequest,
-        QObject* owner,
-        PageCallback callback) override;
+        QUuid opRequestId) override;
     // 将数据库错误映射为应用错误
     static AppError mapDatabaseErrorToAppError(const DatabaseError& error,
         const QString& operationContext = QString(),

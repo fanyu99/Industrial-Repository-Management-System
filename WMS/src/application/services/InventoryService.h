@@ -7,6 +7,7 @@
 #include "Permission.h"
 #include "SessionManager.h"
 #include <QObject>
+#include <QUuid>
 #include <memory>
 #include <QString>
 
@@ -19,9 +20,6 @@ public:
         SessionManager& sessionManager,
         QObject* parent = nullptr);
     ~InventoryService() = default;
-
-    using BalancePageCallback = IInventoryRepository::BalancePageCallback;
-    using MovementPageCallback = IInventoryRepository::MovementPageCallback;
 
     // 是否认证
     [[nodiscard]] bool isAuthenticated() const override;
@@ -46,14 +44,24 @@ public:
     void listBalances(
         const InventoryBalanceFilter& filter,
         const PageRequest& request,
-        QObject* owner,
-        BalancePageCallback callback);
+        QUuid opRequestId);
     // 列出库存流水
     void listMovements(
         const InventoryMovementQuery& query,
         const PageRequest& request,
-        QObject* owner,
-        MovementPageCallback callback);
+        QUuid opRequestId);
+
+signals:
+    // 库存余额分页结果
+    void balancesListed(QUuid opRequestId, const BalancePageResult& result);
+    // 库存流水分页结果
+    void movementsListed(QUuid opRequestId, const MovementPageResult& result);
+
+private slots:
+    // 仓库余额分页结果,做错误包装后发出balancesListed
+    void onRepoBalancesListed(QUuid opRequestId, const BalancePageResult& result);
+    // 仓库流水分页结果,做错误包装后发出movementsListed
+    void onRepoMovementsListed(QUuid opRequestId, const MovementPageResult& result);
 
 private:
     std::unique_ptr<IInventoryRepository> repository_;

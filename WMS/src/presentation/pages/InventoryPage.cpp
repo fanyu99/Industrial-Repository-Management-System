@@ -21,6 +21,9 @@ void InventoryPage::init(InventoryService* inventoryService,
     masterDataService_ = masterDataService;
     tableModel_ = tableModel;
 
+    // 连接库存服务的结果信号
+    connectInventoryServiceSignals();
+
     ui->setupUi(this);
     if (!inventoryService_ || !masterDataService_ || !tableModel_) {
         showErrorMessage(QStringLiteral("库存余额页初始化失败,相关服务/模型异常"));
@@ -106,6 +109,9 @@ InventoryPage::InventoryPage(InventoryService* inventoryService,
     , masterDataService_(masterDataService)
     , tableModel_(tableModel)
 {
+    // 连接库存服务的结果信号
+    connectInventoryServiceSignals();
+
     ui->setupUi(this);
     if (!inventoryService_ || !masterDataService_ || !tableModel_) {
         showErrorMessage(QStringLiteral("库存余额页初始化失败,相关服务/模型异常"));
@@ -183,6 +189,16 @@ InventoryPage::InventoryPage(InventoryService* inventoryService,
 InventoryPage::~InventoryPage()
 {
     delete ui;
+}
+// 连接库存服务的结果信号
+void InventoryPage::connectInventoryServiceSignals()
+{
+    if (!inventoryService_)
+        return;
+    connect(inventoryService_, &InventoryService::balancesListed, this,
+        &InventoryPage::onBalancesListed, Qt::UniqueConnection);
+    connect(inventoryService_, &InventoryService::movementsListed, this,
+        &InventoryPage::onMovementsListed, Qt::UniqueConnection);
 }
 
 // 将错误映射为标题
@@ -273,7 +289,8 @@ void InventoryPage::clearCurrentUser()
 // 重新加载当前页面(最新请求为准)
 void InventoryPage::reloadCurrentPage()
 {
-    const auto requestSeq = ++listRequestSeq_;
+    const QUuid opRequestId =
+        (balancesListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
 
     if (!inventoryService_) {
         setPageState(InventoryPageState::Error);
@@ -287,29 +304,31 @@ void InventoryPage::reloadCurrentPage()
     }
 
     setPageState(InventoryPageState::Loading);
-    inventoryService_->listBalances(currentFilter_, currentRequest_, this,
-        [this, requestSeq](const BalancePageResult& result) {
-            if (requestSeq != listRequestSeq_)
-                return;
+    inventoryService_->listBalances(currentFilter_, currentRequest_, opRequestId);
+}
+// 库存余额分页结果
+void InventoryPage::onBalancesListed(QUuid opRequestId, const BalancePageResult& result)
+{
+    if (opRequestId != balancesListedOpRequestId_) // 以最新请求为准
+        return;
 
-            if (!result.success) {
-                setPageState(InventoryPageState::Error);
-                if (result.error.has_value())
-                    showOperationError(result.error.value());
-                else
-                    showErrorMessage(QStringLiteral("查询库存余额失败"));
-                return;
-            }
+    if (!result.success) {
+        setPageState(InventoryPageState::Error);
+        if (result.error.has_value())
+            showOperationError(result.error.value());
+        else
+            showErrorMessage(QStringLiteral("查询库存余额失败"));
+        return;
+    }
 
-            tableModel_->setPage(result.page);
-            if (result.page.items.isEmpty()) {
-                setPageState(InventoryPageState::Empty);
-                pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
-                return;
-            }
-            setPageState(InventoryPageState::Ready);
-            pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
-        });
+    tableModel_->setPage(result.page);
+    if (result.page.items.isEmpty()) {
+        setPageState(InventoryPageState::Empty);
+        pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
+        return;
+    }
+    setPageState(InventoryPageState::Ready);
+    pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
 }
 
 // 获取选中的库存余额
@@ -373,30 +392,34 @@ void InventoryPage::loadWarehouseSearchOptions()
         warehouseCombo_->removeItem(1);
     }
 
-    masterDataService_->listWarehouses(
-        this,
-        false,
-        [this](const WarehouseListResult& result) {
-            if (!result.success) {
-                showErrorMessage(QStringLiteral("加载仓库数据失败"));
-                return;
-            }
-            if (!result.warehouses.has_value()) {
-                showErrorMessage(QStringLiteral("未返回有效仓库数据"));
-                return;
-            }
-            if (!warehouseCombo_)
-                return;
+    // 加载仓库(结果由warehousesListed信号返回,以page为接收者,页面销毁自动断开)
+    const QUuid opRequestId = QUuid::createUuid();
+    connect(masterDataService_, &MasterDataService::warehousesListed, this,
+            [this, opRequestId](QUuid id, const WarehouseListResult& result) {
+                if (id != opRequestId) {
+                    return;
+                }
+                if (!result.success) {
+                    showErrorMessage(QStringLiteral("加载仓库数据失败"));
+                    return;
+                }
+                if (!result.warehouses.has_value()) {
+                    showErrorMessage(QStringLiteral("未返回有效仓库数据"));
+                    return;
+                }
+                if (!warehouseCombo_)
+                    return;
 
-            for (const auto& warehouse : result.warehouses.value()) {
-                const QString warehouseName = warehouse.name;
-                const quint32 warehouseId = warehouse.id;
-                if (warehouseId == 0 || warehouseName.trimmed().isEmpty())
-                    continue;
-                warehouseCombo_->addItem(warehouseName, warehouseId);
-            }
-            warehouseCombo_->setEnabled(true);
-        });
+                for (const auto& warehouse : result.warehouses.value()) {
+                    const QString warehouseName = warehouse.name;
+                    const quint32 warehouseId = warehouse.id;
+                    if (warehouseId == 0 || warehouseName.trimmed().isEmpty())
+                        continue;
+                    warehouseCombo_->addItem(warehouseName, warehouseId);
+                }
+                warehouseCombo_->setEnabled(true);
+            });
+    masterDataService_->listWarehouses(false, opRequestId);
 }
 
 // 更新操作按钮状态
@@ -465,30 +488,34 @@ void InventoryPage::onDetailClicked()
     if (currentPageState_ != InventoryPageState::Ready)
         return;
 
-    const quint64 requestSeq = ++detailRequestSeq_;
+    const QUuid opRequestId =
+        (movementsListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
     const InventoryMovementQuery query {
         balanceDto->productId,
         balanceDto->warehouseId
     };
     const PageRequest request { 1, 100 };
+    pendingMovementQuery_ = query; // 保存查询参数,结果到达时构建弹窗
 
-    inventoryService_->listMovements(query, request, this,
-        [this, requestSeq, query](const MovementPageResult& result) {
-            if (detailRequestSeq_ != requestSeq)
-                return;
+    inventoryService_->listMovements(query, request, opRequestId);
+}
+// 库存流水分页结果
+void InventoryPage::onMovementsListed(QUuid opRequestId, const MovementPageResult& result)
+{
+    if (opRequestId != movementsListedOpRequestId_)
+        return;
 
-            if (!result.success) {
-                showErrorMessage(QStringLiteral("查询库存流水失败: %1")
-                                     .arg(result.error.has_value()
-                                             ? result.error.value().errorMessage
-                                             : QStringLiteral("未知错误")));
-                return;
-            }
+    if (!result.success) {
+        showErrorMessage(QStringLiteral("查询库存流水失败: %1")
+                             .arg(result.error.has_value()
+                                     ? result.error.value().errorMessage
+                                     : QStringLiteral("未知错误")));
+        return;
+    }
 
-            auto* dialog = new InventoryMovementDetailDialog(query, result.page, this);
-            dialog->setAttribute(Qt::WA_DeleteOnClose);
-            dialog->open();
-        });
+    auto* dialog = new InventoryMovementDetailDialog(pendingMovementQuery_, result.page, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
 }
 // 切换仅显示低库存产品
 void InventoryPage::onLowStockCheckBoxClicked(bool checked)

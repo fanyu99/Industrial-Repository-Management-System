@@ -35,6 +35,9 @@ void LoginPage::init(AuthService *authService, const LoginConfig &loginConfig,
   connect(ui->LoginPage_loginCancelBtn, &QPushButton::clicked, this,
           &LoginPage::onCancelClicked);
 
+  // 连接认证服务的结果信号
+  connectAuthServiceSignals();
+
   // 设置空闲
   setPageState(LoginPageState::Idle);
 }
@@ -68,9 +71,19 @@ LoginPage::LoginPage(AuthService *authService, const LoginConfig &loginConfig,
   connect(ui->LoginPage_loginCancelBtn, &QPushButton::clicked, this,
           &LoginPage::onCancelClicked);
 
+  // 连接认证服务的结果信号
+  connectAuthServiceSignals();
+
   setPageState(LoginPageState::Idle);
 }
 LoginPage::~LoginPage() { delete ui; }
+// 连接认证服务的结果信号
+void LoginPage::connectAuthServiceSignals() {
+  if (!authService_)
+    return;
+  connect(authService_, &AuthService::loginFinished, this,
+          &LoginPage::onLoginFinished, Qt::UniqueConnection);
+}
 // 登录
 void LoginPage::onLoginClicked() {
   if (!authService_ || !ui)
@@ -102,50 +115,55 @@ void LoginPage::onLoginClicked() {
     return;
   }
   setPageState(LoginPageState::Logging);
-  // 获取登录结果
-  authService_->login(
-      userName, password, this, [this](const LoginResult &result) {
-        if (!result.success) {
-          showInformationMessage(result.error.has_value()
-                                     ? result.error->errorMessage
-                                     : QStringLiteral("登录失败,未知错误"));
-          setPageState(LoginPageState::Idle);
-          emit loginFailed();
-          return;
-        }
-        if (result.error.has_value()) {
-          showInformationMessage(result.error->errorMessage);
-          setPageState(LoginPageState::Idle);
-          emit loginFailed();
-          return;
-        }
-        if (!result.user.has_value()) {
-          showInformationMessage(QStringLiteral("登录失败,用户不存在"));
-          setPageState(LoginPageState::Idle);
-          emit loginFailed();
-          return;
-        }
-        const auto &user = result.user.value();
-        if (!user.isValid()) {
-          showInformationMessage(QStringLiteral("登录失败,用户无效"));
-          setPageState(LoginPageState::Idle);
-          emit loginFailed();
-          return;
-        }
-        if (!authService_->currentUser().has_value()) {
-          showErrorMessage(QStringLiteral("登录失败,未获取用户信息"));
-          setPageState(LoginPageState::Idle);
-          emit loginFailed();
-          return;
-        }
+  // 发起登录请求,结果由loginFinished信号返回
+  loginOpRequestId_ = QUuid::createUuid(); // 当前请求的操作ID
+  authService_->login(userName, password, loginOpRequestId_);
+}
+// 登录结果
+void LoginPage::onLoginFinished(QUuid opRequestId, const LoginResult &result) {
+  // 检查是否是当前的登录请求
+  if (opRequestId != loginOpRequestId_)
+    return;
+  if (!result.success) {
+    showInformationMessage(result.error.has_value()
+                               ? result.error->errorMessage
+                               : QStringLiteral("登录失败,未知错误"));
+    setPageState(LoginPageState::Idle);
+    emit loginFailed();
+    return;
+  }
+  if (result.error.has_value()) {
+    showInformationMessage(result.error->errorMessage);
+    setPageState(LoginPageState::Idle);
+    emit loginFailed();
+    return;
+  }
+  if (!result.user.has_value()) {
+    showInformationMessage(QStringLiteral("登录失败,用户不存在"));
+    setPageState(LoginPageState::Idle);
+    emit loginFailed();
+    return;
+  }
+  const auto &user = result.user.value();
+  if (!user.isValid()) {
+    showInformationMessage(QStringLiteral("登录失败,用户无效"));
+    setPageState(LoginPageState::Idle);
+    emit loginFailed();
+    return;
+  }
+  if (!authService_->currentUser().has_value()) {
+    showErrorMessage(QStringLiteral("登录失败,未获取用户信息"));
+    setPageState(LoginPageState::Idle);
+    emit loginFailed();
+    return;
+  }
 
-        showInformationMessage(QStringLiteral("登录成功"));
+  showInformationMessage(QStringLiteral("登录成功"));
 
-        emit loginSucceeded(authService_->currentUser().value());
+  emit loginSucceeded(authService_->currentUser().value());
 
-        setPageState(LoginPageState::LoginSucceeded);
-        accept(); // 关闭对话框，返回 Accepted
-      });
+  setPageState(LoginPageState::LoginSucceeded);
+  accept(); // 关闭对话框，返回 Accepted
 }
 void LoginPage::onCancelClicked() {
   emit loginCanceled();

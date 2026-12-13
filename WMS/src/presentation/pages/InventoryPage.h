@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTableView>
+#include <QUuid>
 #include <QWidget>
 #include "AppError.h"
 #include "InventoryMovementDetailDialog.h"
@@ -64,12 +65,16 @@ public slots:
 
 private slots:
     void onLowStockCheckBoxClicked(bool checked);
+    void onBalancesListed(QUuid opRequestId, const BalancePageResult& result); // 库存余额分页结果
+    void onMovementsListed(QUuid opRequestId, const MovementPageResult& result); // 库存流水分页结果
 
 private:
     Ui::InventoryPage* ui { nullptr };
 
-    quint64 listRequestSeq_ { 0 };
-    quint64 detailRequestSeq_ { 0 };
+    void connectInventoryServiceSignals(); // 连接库存服务的结果信号
+    QUuid balancesListedOpRequestId_; // 余额查询的最新操作请求ID
+    QUuid movementsListedOpRequestId_; // 流水查询的最新操作请求ID
+    InventoryMovementQuery pendingMovementQuery_; // 流水查询参数(结果到达时构建弹窗用)
 
     InventoryBalanceFilter currentFilter_;
     PageRequest currentRequest_;

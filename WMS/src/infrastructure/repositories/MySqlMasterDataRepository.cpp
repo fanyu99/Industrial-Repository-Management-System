@@ -1,5 +1,4 @@
 #include "MySqlMasterDataRepository.h"
-#include <QPointer>
 #include <QVector>
 #include <utility>
 // 单位列数
@@ -48,12 +47,8 @@ AppError MySqlMasterDataRepository::mapDatabaseErrorToAppError(const DatabaseErr
 
 
 // 列出所有单位(是否仅激活)
-void MySqlMasterDataRepository::listUnits(bool activeOnly, QObject* owner, const UnitListCallback callback)
+void MySqlMasterDataRepository::listUnits(bool activeOnly, QUuid opRequestId)
 {
-    // 校验参数
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     // 创建查询语句
     DatabaseStatement statement;
     statement.type = StatementType::Query;
@@ -66,22 +61,19 @@ void MySqlMasterDataRepository::listUnits(bool activeOnly, QObject* owner, const
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
     task.requestId = QUuid::createUuid();
-    // 提交任务到Router
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), activeOnly, this](const DatabaseResult& result) {
-                                                        // 校验参数
-                                                        if (ownerPtr.isNull() || !callback)
-                                                            return;
+    // 构造信号发射器处理查询结果
+    SignalEmitter emitter = [this, opRequestId, activeOnly](const DatabaseResult& result) {
                                                         if (!result.isSucceeded()) {
                                                             log_.error(QStringLiteral("查询单位数据库任务失败: %1 %2")
                                                                            .arg(result.error.message, result.error.databaseText));
-                                                            callback(UnitListResult {
+                                                            emit unitsListed(opRequestId, UnitListResult {
                                                                 false,
                                                                 std::nullopt,
                                                                 mapDatabaseErrorToAppError(result.error) });
                                                             return;
                                                         }
                                                         if (result.statementResults.size() != 1) {
-                                                            callback(UnitListResult {
+                                                            emit unitsListed(opRequestId, UnitListResult {
                                                                 false,
                                                                 std::nullopt,
                                                                 AppError {
@@ -94,7 +86,7 @@ void MySqlMasterDataRepository::listUnits(bool activeOnly, QObject* owner, const
                                                             UnitDto unit;
                                                             // 如果行数据的数量与列数不同
                                                             if (row.size() != statementResult.columns.size() || row.size() != UnitColumnCount) {
-                                                                callback(UnitListResult {
+                                                                emit unitsListed(opRequestId, UnitListResult {
                                                                     false,
                                                                     std::nullopt,
                                                                     AppError {
@@ -113,7 +105,7 @@ void MySqlMasterDataRepository::listUnits(bool activeOnly, QObject* owner, const
                                                             }
                                                             // 检查单位数据
                                                             if (unit.id == 0 || unit.code.trimmed().isEmpty() || unit.name.trimmed().isEmpty()) {
-                                                                callback(UnitListResult {
+                                                                emit unitsListed(opRequestId, UnitListResult {
                                                                     false,
                                                                     std::nullopt,
                                                                     AppError {
@@ -126,19 +118,18 @@ void MySqlMasterDataRepository::listUnits(bool activeOnly, QObject* owner, const
                                                             // 添加到单位列表
                                                             units.append(unit);
                                                         }
-                                                        // 回调返回列表数据
-                                                        callback(UnitListResult {
+                                                        // 发送列表数据
+                                                        emit unitsListed(opRequestId, UnitListResult {
                                                             true,
                                                             std::make_optional<QVector<UnitDto>>(units),
                                                             std::nullopt });
-                                                    });
+                                                    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 // 列出所有分类
-void MySqlMasterDataRepository::listCategories(bool activeOnly, QObject* owner, const CategoryListCallback callback)
+void MySqlMasterDataRepository::listCategories(bool activeOnly, QUuid opRequestId)
 {
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     // 创建查询语句
     DatabaseStatement statement;
     statement.type = StatementType::Query;
@@ -151,22 +142,19 @@ void MySqlMasterDataRepository::listCategories(bool activeOnly, QObject* owner, 
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
     task.requestId = QUuid::createUuid();
-    // 提交任务到Router
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), activeOnly, this](const DatabaseResult& result) {
-                                                        // 校验参数
-                                                        if (ownerPtr.isNull() || !callback)
-                                                            return;
+    // 构造信号发射器处理查询结果
+    SignalEmitter emitter = [this, opRequestId, activeOnly](const DatabaseResult& result) {
                                                         if (!result.isSucceeded()) {
                                                             log_.error(QStringLiteral("查询分类数据库任务失败: %1 %2")
                                                                            .arg(result.error.message, result.error.databaseText));
-                                                            callback(CategoryListResult {
+                                                            emit categoriesListed(opRequestId, CategoryListResult {
                                                                 false,
                                                                 std::nullopt,
                                                                 mapDatabaseErrorToAppError(result.error) });
                                                             return;
                                                         }
                                                         if (result.statementResults.size() != 1) {
-                                                            callback(CategoryListResult {
+                                                            emit categoriesListed(opRequestId, CategoryListResult {
                                                                 false,
                                                                 std::nullopt,
                                                                 AppError {
@@ -179,7 +167,7 @@ void MySqlMasterDataRepository::listCategories(bool activeOnly, QObject* owner, 
                                                             CategoryDto category;
                                                             // 如果行数据的数量与列数不同
                                                             if (row.size() != statementResult.columns.size() || row.size() != CategoryColumnCount) {
-                                                                callback(CategoryListResult {
+                                                                emit categoriesListed(opRequestId, CategoryListResult {
                                                                     false,
                                                                     std::nullopt,
                                                                     AppError {
@@ -198,7 +186,7 @@ void MySqlMasterDataRepository::listCategories(bool activeOnly, QObject* owner, 
                                                             }
                                                             // 检查分类数据
                                                             if (category.id == 0 || category.code.trimmed().isEmpty() || category.name.trimmed().isEmpty()) {
-                                                                callback(CategoryListResult {
+                                                                emit categoriesListed(opRequestId, CategoryListResult {
                                                                     false,
                                                                     std::nullopt,
                                                                     AppError {
@@ -211,19 +199,18 @@ void MySqlMasterDataRepository::listCategories(bool activeOnly, QObject* owner, 
                                                             // 添加到分类列表
                                                             categories.append(category);
                                                         }
-                                                        // 回调返回列表数据
-                                                        callback(CategoryListResult {
+                                                        // 发送列表数据
+                                                        emit categoriesListed(opRequestId, CategoryListResult {
                                                             true,
                                                             std::make_optional<QVector<CategoryDto>>(categories),
                                                             std::nullopt });
-                                                    });
+                                                    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }
 // 列出所有仓库
-void MySqlMasterDataRepository::listWarehouses(bool activeOnly, QObject* owner, const WarehouseListCallback callback)
+void MySqlMasterDataRepository::listWarehouses(bool activeOnly, QUuid opRequestId)
 {
-    QPointer<QObject> ownerPtr(owner);
-    if (ownerPtr.isNull() || !callback)
-        return;
     // 创建查询语句
     DatabaseStatement statement;
     statement.type = StatementType::Query;
@@ -236,22 +223,19 @@ void MySqlMasterDataRepository::listWarehouses(bool activeOnly, QObject* owner, 
     task.type = DatabaseTaskType::Single;
     task.statements.append(statement);
     task.requestId = QUuid::createUuid();
-    // 提交任务到Router
-    router_.submit(task, ownerPtr.data(), [ownerPtr, callback = std::move(callback), activeOnly, this](const DatabaseResult& result) {
-                                                        // 校验参数
-                                                        if (ownerPtr.isNull() || !callback)
-                                                            return;
+    // 构造信号发射器处理查询结果
+    SignalEmitter emitter = [this, opRequestId, activeOnly](const DatabaseResult& result) {
                                                         if (!result.isSucceeded()) {
                                                             log_.error(QStringLiteral("查询仓库数据库任务失败: %1 %2")
                                                                            .arg(result.error.message, result.error.databaseText));
-                                                            callback(WarehouseListResult {
+                                                            emit warehousesListed(opRequestId, WarehouseListResult {
                                                                 false,
                                                                 std::nullopt,
                                                                 mapDatabaseErrorToAppError(result.error) });
                                                             return;
                                                         }
                                                         if (result.statementResults.size() != 1) {
-                                                            callback(WarehouseListResult {
+                                                            emit warehousesListed(opRequestId, WarehouseListResult {
                                                                 false,
                                                                 std::nullopt,
                                                                 AppError {
@@ -264,7 +248,7 @@ void MySqlMasterDataRepository::listWarehouses(bool activeOnly, QObject* owner, 
                                                             WarehouseDto warehouse;
                                                             // 如果行数据的数量与列数不同
                                                             if (row.size() != statementResult.columns.size() || row.size() != WarehouseColumnCount) {
-                                                                callback(WarehouseListResult {
+                                                                emit warehousesListed(opRequestId, WarehouseListResult {
                                                                     false,
                                                                     std::nullopt,
                                                                     AppError {
@@ -283,7 +267,7 @@ void MySqlMasterDataRepository::listWarehouses(bool activeOnly, QObject* owner, 
                                                             }
                                                             // 检查仓库数据
                                                             if (warehouse.id == 0 || warehouse.code.trimmed().isEmpty() || warehouse.name.trimmed().isEmpty()) {
-                                                                callback(WarehouseListResult {
+                                                                emit warehousesListed(opRequestId, WarehouseListResult {
                                                                     false,
                                                                     std::nullopt,
                                                                     AppError {
@@ -296,10 +280,12 @@ void MySqlMasterDataRepository::listWarehouses(bool activeOnly, QObject* owner, 
                                                             // 添加到仓库列表
                                                             warehouses.append(warehouse);
                                                         }
-                                                        // 回调返回列表数据
-                                                        callback(WarehouseListResult {
+                                                        // 发送列表数据
+                                                        emit warehousesListed(opRequestId, WarehouseListResult {
                                                             true,
                                                             std::make_optional<QVector<WarehouseDto>>(warehouses),
                                                             std::nullopt });
-                                                    });
+                                                    };
+    // 提交任务与信号发射器到Router
+    router_.submit(task, this, std::move(emitter));
 }

@@ -7,16 +7,17 @@
 #include <QObject>
 #include <QUuid>
 class MySqlMasterDataRepository : public IMasterDataRepository {
+    Q_OBJECT
 
 public:
     explicit MySqlMasterDataRepository(Router& router);
-    ~MySqlMasterDataRepository() = default;
+    ~MySqlMasterDataRepository() override = default;
     // 列出所有单位(是否仅激活)
-    void listUnits(bool activeOnly, QObject* owner, const UnitListCallback callback) override;
+    void listUnits(bool activeOnly, QUuid opRequestId) override;
     // 列出所有分类(是否仅激活)
-    void listCategories(bool activeOnly, QObject* owner, const CategoryListCallback callback) override;
+    void listCategories(bool activeOnly, QUuid opRequestId) override;
     // 列出所有仓库(是否仅激活)
-    void listWarehouses(bool activeOnly, QObject* owner, const WarehouseListCallback callback) override;
+    void listWarehouses(bool activeOnly, QUuid opRequestId) override;
     // 映射数据库错误为应用错误
     static AppError mapDatabaseErrorToAppError(const DatabaseError& error);
 

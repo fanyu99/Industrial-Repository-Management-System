@@ -19,6 +19,9 @@ void AuditLogPage::init(AuditLogService* auditLogService, AuditLogTableModel* ta
     auditLogService_ = auditLogService;
     tableModel_ = tableModel;
 
+    // 连接审计日志服务的结果信号
+    connectAuditLogServiceSignals();
+
     ui->setupUi(this);
     if (!auditLogService_ || !tableModel_) {
         showErrorMessage(QStringLiteral("审计日志页初始化失败,相关服务/模型异常"));
@@ -130,6 +133,9 @@ AuditLogPage::AuditLogPage(AuditLogService* auditLogService,
     , auditLogService_(auditLogService)
     , tableModel_(tableModel)
 {
+    // 连接审计日志服务的结果信号
+    connectAuditLogServiceSignals();
+
     ui->setupUi(this);
     if (!auditLogService_ || !tableModel_) {
         showErrorMessage(QStringLiteral("审计日志页初始化失败,相关服务/模型异常"));
@@ -236,6 +242,14 @@ AuditLogPage::~AuditLogPage()
 {
     delete ui;
 }
+// 连接审计日志服务的结果信号
+void AuditLogPage::connectAuditLogServiceSignals()
+{
+    if (!auditLogService_)
+        return;
+    connect(auditLogService_, &AuditLogService::auditLogsListed, this,
+        &AuditLogPage::onAuditLogsListed, Qt::UniqueConnection);
+}
 
 // 将错误映射为标题
 QString AuditLogPage::errorToTitle(const AppError& error) const
@@ -321,7 +335,8 @@ void AuditLogPage::clearCurrentUser()
 // 重新加载当前页面(最新请求为准)
 void AuditLogPage::reloadCurrentPage()
 {
-    const auto requestSeq = ++listRequestSeq_;
+    const QUuid opRequestId =
+        (auditLogsListedOpRequestId_ = QUuid::createUuid()); // 当前请求的操作ID
 
     if (!auditLogService_) {
         setPageState(AuditLogPageState::Error);
@@ -335,29 +350,31 @@ void AuditLogPage::reloadCurrentPage()
     }
 
     setPageState(AuditLogPageState::Loading);
-    auditLogService_->listAuditLogs(currentFilter_, currentRequest_, this,
-        [this, requestSeq](const AuditLogPageResult& result) {
-            if (requestSeq != listRequestSeq_)
-                return;
+    auditLogService_->listAuditLogs(currentFilter_, currentRequest_, opRequestId);
+}
+// 审计日志分页结果
+void AuditLogPage::onAuditLogsListed(QUuid opRequestId, const AuditLogPageResult& result)
+{
+    if (opRequestId != auditLogsListedOpRequestId_) // 以最新请求为准
+        return;
 
-            if (!result.success) {
-                setPageState(AuditLogPageState::Error);
-                if (result.error.has_value())
-                    showOperationError(result.error.value());
-                else
-                    showErrorMessage(QStringLiteral("查询审计日志失败"));
-                return;
-            }
+    if (!result.success) {
+        setPageState(AuditLogPageState::Error);
+        if (result.error.has_value())
+            showOperationError(result.error.value());
+        else
+            showErrorMessage(QStringLiteral("查询审计日志失败"));
+        return;
+    }
 
-            tableModel_->setPage(result.page);
-            if (result.page.items.isEmpty()) {
-                setPageState(AuditLogPageState::Empty);
-                pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
-                return;
-            }
-            setPageState(AuditLogPageState::Ready);
-            pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
-        });
+    tableModel_->setPage(result.page);
+    if (result.page.items.isEmpty()) {
+        setPageState(AuditLogPageState::Empty);
+        pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
+        return;
+    }
+    setPageState(AuditLogPageState::Ready);
+    pageNavigator_->updatePageInfo(tableModel_->page(), tableModel_->totalPages());
 }
 
 // 获取选中的审计日志
